@@ -43,7 +43,7 @@ use Throwable;
  */
 abstract class SearchableTextTestCase extends BaseTestCase
 {
-	protected const string NAMESPACE = 'Gobl\Tests\DbSearchable';
+	protected const string DB_NAMESPACE = 'Gobl\Tests\DbSearchable';
 
 	protected const string ACCENTED = 'Économie sociale et solidaire';
 
@@ -62,7 +62,7 @@ abstract class SearchableTextTestCase extends BaseTestCase
 		static::$setupFailed = false;
 
 		try {
-			ORM::undeclareNamespace(static::NAMESPACE);
+			ORM::undeclareNamespace(static::DB_NAMESPACE);
 		} catch (Throwable) {
 			// not declared, the expected state
 		}
@@ -83,7 +83,7 @@ abstract class SearchableTextTestCase extends BaseTestCase
 				\mkdir($out_dir . \DIRECTORY_SEPARATOR . 'Base', 0o755, true);
 			}
 
-			$prefix           = static::NAMESPACE . '\\';
+			$prefix           = static::DB_NAMESPACE . '\\';
 			self::$autoloader = static function (string $class) use ($out_dir, $prefix): void {
 				if (!\str_starts_with($class, $prefix)) {
 					return;
@@ -99,7 +99,7 @@ abstract class SearchableTextTestCase extends BaseTestCase
 
 			\spl_autoload_register(self::$autoloader);
 
-			$db->ns(static::NAMESPACE)
+			$db->ns(static::DB_NAMESPACE)
 				->table('articles', static function (TableBuilder $tb): void {
 					$tb->plural('articles')
 						->singular('article')
@@ -116,9 +116,9 @@ abstract class SearchableTextTestCase extends BaseTestCase
 					$tb->string('plain')->max(255)->nullable();
 				});
 
-			$db->ns(static::NAMESPACE)->enableORM($out_dir);
+			$db->ns(static::DB_NAMESPACE)->enableORM($out_dir);
 
-			new CSGeneratorORM($db)->generate($db->getTables(static::NAMESPACE), $out_dir);
+			new CSGeneratorORM($db)->generate($db->getTables(static::DB_NAMESPACE), $out_dir);
 
 			$db->lock();
 
@@ -152,7 +152,7 @@ abstract class SearchableTextTestCase extends BaseTestCase
 			}
 
 			try {
-				ORM::undeclareNamespace(static::NAMESPACE);
+				ORM::undeclareNamespace(static::DB_NAMESPACE);
 			} catch (Throwable) {
 				// already undeclared
 			}

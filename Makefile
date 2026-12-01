@@ -111,8 +111,13 @@ cs:
 	vendor/bin/phpcs --parallel=$(PHPCS_JOBS) $(PHPCS_CACHE)
 
 ## Lint with Psalm (static analysis)
+#
+# A test of the suite names the ORM classes a run generates into $(TEST_TMP_DIR)output, so they are
+# generated first where no run has: the test that writes them, alone, needs no database server.
 lint:
-	mkdir -p $(TEST_TMP_DIR)
+	mkdir -p $(TEST_TMP_DIR)output
+	test -f $(TEST_TMP_DIR)output/ORM_Db/CurrenciesQuery.php \
+		|| $(PHPUNIT) --filter ORMTableQueryFilterMethodsTest > /dev/null
 	vendor/bin/psalm $(PSALM_CACHE)
 
 ## Fix code style automatically

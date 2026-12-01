@@ -37,7 +37,7 @@ use Throwable;
  */
 abstract class ORMEntitySaveRevalidationTestCase extends BaseTestCase
 {
-	protected const string NAMESPACE = 'Gobl\Tests\DbRevalidation';
+	protected const string DB_NAMESPACE = 'Gobl\Tests\DbRevalidation';
 
 	protected static ?RDBMSInterface $db = null;
 
@@ -54,7 +54,7 @@ abstract class ORMEntitySaveRevalidationTestCase extends BaseTestCase
 		static::$setupFailed = false;
 
 		try {
-			ORM::undeclareNamespace(static::NAMESPACE);
+			ORM::undeclareNamespace(static::DB_NAMESPACE);
 		} catch (Throwable) {
 			// not declared, the expected state
 		}
@@ -75,7 +75,7 @@ abstract class ORMEntitySaveRevalidationTestCase extends BaseTestCase
 				\mkdir($out_dir . \DIRECTORY_SEPARATOR . 'Base', 0o755, true);
 			}
 
-			$prefix           = static::NAMESPACE . '\\';
+			$prefix           = static::DB_NAMESPACE . '\\';
 			self::$autoloader = static function (string $class) use ($out_dir, $prefix): void {
 				if (!\str_starts_with($class, $prefix)) {
 					return;
@@ -91,7 +91,7 @@ abstract class ORMEntitySaveRevalidationTestCase extends BaseTestCase
 
 			\spl_autoload_register(self::$autoloader);
 
-			$db->ns(static::NAMESPACE)
+			$db->ns(static::DB_NAMESPACE)
 				->table('probes', static function (TableBuilder $tb): void {
 					$tb->plural('probes')
 						->singular('probe')
@@ -102,9 +102,9 @@ abstract class ORMEntitySaveRevalidationTestCase extends BaseTestCase
 					$tb->string('label')->max(60)->nullable();
 				});
 
-			$db->ns(static::NAMESPACE)->enableORM($out_dir);
+			$db->ns(static::DB_NAMESPACE)->enableORM($out_dir);
 
-			new CSGeneratorORM($db)->generate($db->getTables(static::NAMESPACE), $out_dir);
+			new CSGeneratorORM($db)->generate($db->getTables(static::DB_NAMESPACE), $out_dir);
 
 			$db->lock();
 			$db->executeMulti($db->getGenerator()->buildDatabase());
@@ -131,7 +131,7 @@ abstract class ORMEntitySaveRevalidationTestCase extends BaseTestCase
 			}
 
 			try {
-				ORM::undeclareNamespace(static::NAMESPACE);
+				ORM::undeclareNamespace(static::DB_NAMESPACE);
 			} catch (Throwable) {
 				// already undeclared
 			}

@@ -36,7 +36,7 @@ use Throwable;
  */
 abstract class TextMatchTestCase extends BaseTestCase
 {
-	protected const string NAMESPACE = 'Gobl\Tests\DbTextMatch';
+	protected const string DB_NAMESPACE = 'Gobl\Tests\DbTextMatch';
 
 	/**
 	 * The same text in a JSON column and in a plain one, which is what the asymmetry was about.
@@ -62,7 +62,7 @@ abstract class TextMatchTestCase extends BaseTestCase
 		static::$setupFailed = false;
 
 		try {
-			ORM::undeclareNamespace(static::NAMESPACE);
+			ORM::undeclareNamespace(static::DB_NAMESPACE);
 		} catch (Throwable) {
 			// not declared, the expected state
 		}
@@ -83,7 +83,7 @@ abstract class TextMatchTestCase extends BaseTestCase
 				\mkdir($out_dir . \DIRECTORY_SEPARATOR . 'Base', 0o755, true);
 			}
 
-			$prefix           = static::NAMESPACE . '\\';
+			$prefix           = static::DB_NAMESPACE . '\\';
 			self::$autoloader = static function (string $class) use ($out_dir, $prefix): void {
 				if (!\str_starts_with($class, $prefix)) {
 					return;
@@ -99,7 +99,7 @@ abstract class TextMatchTestCase extends BaseTestCase
 
 			\spl_autoload_register(self::$autoloader);
 
-			$db->ns(static::NAMESPACE)
+			$db->ns(static::DB_NAMESPACE)
 				->table('pages', static function (TableBuilder $tb): void {
 					$tb->plural('pages')
 						->singular('page')
@@ -113,9 +113,9 @@ abstract class TextMatchTestCase extends BaseTestCase
 					$tb->string('name')->max(255);
 				});
 
-			$db->ns(static::NAMESPACE)->enableORM($out_dir);
+			$db->ns(static::DB_NAMESPACE)->enableORM($out_dir);
 
-			new CSGeneratorORM($db)->generate($db->getTables(static::NAMESPACE), $out_dir);
+			new CSGeneratorORM($db)->generate($db->getTables(static::DB_NAMESPACE), $out_dir);
 
 			$db->lock();
 
@@ -149,7 +149,7 @@ abstract class TextMatchTestCase extends BaseTestCase
 			}
 
 			try {
-				ORM::undeclareNamespace(static::NAMESPACE);
+				ORM::undeclareNamespace(static::DB_NAMESPACE);
 			} catch (Throwable) {
 				// already undeclared
 			}

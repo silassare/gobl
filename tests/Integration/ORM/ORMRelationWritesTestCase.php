@@ -45,7 +45,7 @@ use Throwable;
  */
 abstract class ORMRelationWritesTestCase extends BaseTestCase
 {
-	protected const string NAMESPACE = 'Gobl\Tests\DbRelationWrites';
+	protected const string DB_NAMESPACE = 'Gobl\Tests\DbRelationWrites';
 
 	protected static ?RDBMSInterface $db = null;
 
@@ -62,7 +62,7 @@ abstract class ORMRelationWritesTestCase extends BaseTestCase
 		static::$setupFailed = false;
 
 		try {
-			ORM::undeclareNamespace(static::NAMESPACE);
+			ORM::undeclareNamespace(static::DB_NAMESPACE);
 		} catch (Throwable) {
 			// not declared, the expected state
 		}
@@ -83,7 +83,7 @@ abstract class ORMRelationWritesTestCase extends BaseTestCase
 				\mkdir($out_dir . \DIRECTORY_SEPARATOR . 'Base', 0o755, true);
 			}
 
-			$prefix           = static::NAMESPACE . '\\';
+			$prefix           = static::DB_NAMESPACE . '\\';
 			self::$autoloader = static function (string $class) use ($out_dir, $prefix): void {
 				if (!\str_starts_with($class, $prefix)) {
 					return;
@@ -99,7 +99,7 @@ abstract class ORMRelationWritesTestCase extends BaseTestCase
 
 			\spl_autoload_register(self::$autoloader);
 
-			$ns = $db->ns(static::NAMESPACE);
+			$ns = $db->ns(static::DB_NAMESPACE);
 
 			$ns->table('rw_clients', static function (TableBuilder $t): void {
 				$t->plural('rw_clients')->singular('rw_client')->columnPrefix('client');
@@ -237,7 +237,7 @@ abstract class ORMRelationWritesTestCase extends BaseTestCase
 
 			new CSGeneratorORM($db)
 				->candidatesContextType(ArrayObject::class)
-				->generate($db->getTables(static::NAMESPACE), $out_dir);
+				->generate($db->getTables(static::DB_NAMESPACE), $out_dir);
 
 			$db->lock();
 			$db->executeMulti($db->getGenerator()->buildDatabase());
@@ -272,7 +272,7 @@ abstract class ORMRelationWritesTestCase extends BaseTestCase
 			}
 
 			try {
-				ORM::undeclareNamespace(static::NAMESPACE);
+				ORM::undeclareNamespace(static::DB_NAMESPACE);
 			} catch (Throwable) {
 				// already undeclared
 			}

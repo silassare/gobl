@@ -38,7 +38,7 @@ use Throwable;
  */
 abstract class JsonPatchUpdateTestCase extends BaseTestCase
 {
-	protected const string NAMESPACE = 'Gobl\Tests\DbJsonPatch';
+	protected const string DB_NAMESPACE = 'Gobl\Tests\DbJsonPatch';
 
 	protected static ?RDBMSInterface $db = null;
 
@@ -55,7 +55,7 @@ abstract class JsonPatchUpdateTestCase extends BaseTestCase
 		static::$setupFailed = false;
 
 		try {
-			ORM::undeclareNamespace(static::NAMESPACE);
+			ORM::undeclareNamespace(static::DB_NAMESPACE);
 		} catch (Throwable) {
 			// not declared, the expected state
 		}
@@ -76,7 +76,7 @@ abstract class JsonPatchUpdateTestCase extends BaseTestCase
 				\mkdir($out_dir . \DIRECTORY_SEPARATOR . 'Base', 0o755, true);
 			}
 
-			$prefix           = static::NAMESPACE . '\\';
+			$prefix           = static::DB_NAMESPACE . '\\';
 			self::$autoloader = static function (string $class) use ($out_dir, $prefix): void {
 				if (!\str_starts_with($class, $prefix)) {
 					return;
@@ -92,7 +92,7 @@ abstract class JsonPatchUpdateTestCase extends BaseTestCase
 
 			\spl_autoload_register(self::$autoloader);
 
-			$db->ns(static::NAMESPACE)
+			$db->ns(static::DB_NAMESPACE)
 				->table('boxes', static function (TableBuilder $tb): void {
 					$tb->plural('boxes')
 						->singular('box')
@@ -108,9 +108,9 @@ abstract class JsonPatchUpdateTestCase extends BaseTestCase
 					$tb->string('label')->max(60)->nullable();
 				});
 
-			$db->ns(static::NAMESPACE)->enableORM($out_dir);
+			$db->ns(static::DB_NAMESPACE)->enableORM($out_dir);
 
-			new CSGeneratorORM($db)->generate($db->getTables(static::NAMESPACE), $out_dir);
+			new CSGeneratorORM($db)->generate($db->getTables(static::DB_NAMESPACE), $out_dir);
 
 			$db->lock();
 			$db->executeMulti($db->getGenerator()->buildDatabase());
@@ -137,7 +137,7 @@ abstract class JsonPatchUpdateTestCase extends BaseTestCase
 			}
 
 			try {
-				ORM::undeclareNamespace(static::NAMESPACE);
+				ORM::undeclareNamespace(static::DB_NAMESPACE);
 			} catch (Throwable) {
 				// already undeclared
 			}
