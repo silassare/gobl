@@ -75,7 +75,7 @@
 	},
 	"config": {
 		"platform": {
-			"php": "8.5.12"
+			"php": "8.5.13"
 		},
 		"allow-plugins": {
 			"dealerdirect/phpcodesniffer-composer-installer": true
