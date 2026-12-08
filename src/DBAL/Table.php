@@ -1343,6 +1343,31 @@ final class Table implements ArrayCapableInterface, MetaCapableInterface, DiffCa
 	}
 
 	/**
+	 * Gets a virtual relation by name, or throws where the table has none of that name.
+	 *
+	 * A virtual relation is added by code rather than declared with the schema, so the one a
+	 * generated class asks for is missing where that code has not run yet: this names it.
+	 *
+	 * @param string $name the virtual relation name
+	 */
+	public function getVirtualRelationOrFail(string $name): VirtualRelation
+	{
+		$relation = $this->getVirtualRelation($name);
+
+		if (null === $relation) {
+			throw new DBALRuntimeException(
+				\sprintf(
+					'The virtual relation "%s" is not defined on the table "%s".',
+					$name,
+					$this->getName()
+				)
+			);
+		}
+
+		return $relation;
+	}
+
+	/**
 	 * Gets virtual relations.
 	 *
 	 * @param bool $include_private if false private virtual relations will not be included. Default is true.

@@ -20,6 +20,7 @@ use Gobl\DBAL\Queries\QBSelect;
 use Gobl\DBAL\Relations\Relation;
 use Gobl\DBAL\Relations\VirtualRelation;
 use Gobl\DBAL\Table;
+use Gobl\DBAL\Types\Interfaces\TypeInterface;
 use Gobl\DBAL\Types\TypeJson;
 use Gobl\DBAL\Types\TypeList;
 use Gobl\DBAL\Types\Utils\JsonPatch;
@@ -27,6 +28,7 @@ use Gobl\Exceptions\GoblException;
 use Gobl\Gobl;
 use Gobl\ORM\Candidates\CandidatesContext;
 use Gobl\ORM\Events\ORMTableFilesGenerated;
+use Gobl\ORM\Exceptions\ORMRuntimeException;
 use Gobl\ORM\Interfaces\ORMOptionsInterface;
 use Gobl\ORM\Interfaces\PaginationAwareListInterface;
 use Gobl\ORM\ORM;
@@ -766,17 +768,22 @@ Proudly With: {$version}{$time}";
 
 	private function addVirtualRelationGetterMethod(PHPClass $class, VirtualRelation $relation): void
 	{
-		$host           = $relation->getHostTable();
-		$relative_type  = $relation->getRelativeType();
+		$host          = $relation->getHostTable();
+		$relative_type = $relation->getRelativeType();
 
+		// What one relative is declared as, and the test a value answered for it must pass: a
+		// controller is code the caller wrote, so what it answers is checked against the
+		// declaration rather than trusted, and a wrong one is an error naming the relation.
 		if ($relative_type instanceof Table) {
 			$relative_read_type_hint = ORMClassKind::ENTITY->getClassFQN($relative_type);
+			$relative_check          = '$relative instanceof ' . $relative_read_type_hint;
 		} else {
 			$relative_read_type_hint = $this->getReadTypeHintString($relative_type);
+			$relative_check          = $this->relativeCheck($relative_type->getReadTypeHint());
 		}
 
-		$relation_name  = $relation->getName();
-		$m              = $class->newMethod('get' . Str::toClassName($relation_name))
+		$relation_name = $relation->getName();
+		$m             = $class->newMethod('get' . Str::toClassName($relation_name))
 			->public();
 		$comment = \sprintf(
 			'`%s` relation for `%s`.',
@@ -785,18 +792,19 @@ Proudly With: {$version}{$time}";
 		);
 		$paginated  = $relation->isPaginated();
 		$rel_inject = [
-			'relative_read_type_hint'            => $relative_read_type_hint,
-			'relation_name'                      => $relation->getName(),
-			'orm_options_interface_fqn'          => '\\' . ORMOptionsInterface::class,
-			'orm_options_class_fqn'              => '\\' . ORMOptions::class,
-			'pagination_aware_list_fqn'          => '\\' . PaginationAwareListInterface::class,
+			'relative_read_type_hint'   => $relative_read_type_hint,
+			'relation_name'             => $relation_name,
+			'host_name'                 => $host->getName(),
+			'relative_check'            => $relative_check,
+			'orm_options_interface_fqn' => '\\' . ORMOptionsInterface::class,
+			'orm_options_class_fqn'     => '\\' . ORMOptions::class,
+			'pagination_aware_list_fqn' => '\\' . PaginationAwareListInterface::class,
+			'orm_runtime_exception_fqn' => '\\' . ORMRuntimeException::class,
 		];
 
 		$m->newArgument('options')
 			->setType(new PHPType('null', '\\' . ORMOptionsInterface::class))
 			->setValue(null);
-
-		$m->setReturnType($paginated ? new PHPType('null', '\\' . PaginationAwareListInterface::class) : $relative_read_type_hint);
 
 		if ($paginated) {
 			$comment .= Str::interpolate(
@@ -808,37 +816,133 @@ Proudly With: {$version}{$time}";
 				$rel_inject
 			);
 
+			$m->setReturnType(new PHPType('null', '\\' . PaginationAwareListInterface::class));
 			$m->addChild(
 				Str::interpolate(
 					\PHP_EOL
 						. '$options =  $options ?? new {orm_options_class_fqn}();' . \PHP_EOL
 						. \PHP_EOL
-						. 'return static::table()->getVirtualRelation(\'{relation_name}\')->getController()->list($this, $options);',
+						. 'return static::table()->getVirtualRelationOrFail(\'{relation_name}\')->getController()->list($this, $options);',
 					$rel_inject
 				)
 			);
 		} else {
+			// A to-one relation answers null where there is no relative, whatever one would be.
+			$relative_hint = null === $relative_check
+				? $relative_read_type_hint
+				: $this->nullableTypeHintString($relative_type);
+
+			$rel_inject['relative_hint'] = $relative_hint;
+
 			$comment .= Str::interpolate(
 				\PHP_EOL
 					. \PHP_EOL
 					. '@param null|{orm_options_interface_fqn} $options the options object' . \PHP_EOL
 					. \PHP_EOL
-					. '@return {relative_read_type_hint}',
+					. '@return {relative_hint}',
 				$rel_inject
 			);
-			$m->setReturnType($relative_read_type_hint);
-			$m->addChild(
-				Str::interpolate(
-					\PHP_EOL
-						. '$options =  $options ?? new {orm_options_class_fqn}();' . \PHP_EOL
-						. \PHP_EOL
-						. 'return static::table()->getVirtualRelation(\'{relation_name}\')->getController()->get($this, $options);',
-					$rel_inject
-				)
-			);
+			// Where the hint allows anything there is nothing to check, and the answer is returned.
+			$body = null === $relative_check
+				? \PHP_EOL
+					. '$options =  $options ?? new {orm_options_class_fqn}();' . \PHP_EOL
+					. \PHP_EOL
+					. 'return static::table()->getVirtualRelationOrFail(\'{relation_name}\')->getController()->get($this, $options);'
+				: \PHP_EOL
+					. '$options  =  $options ?? new {orm_options_class_fqn}();' . \PHP_EOL
+					. '$relative = static::table()->getVirtualRelationOrFail(\'{relation_name}\')->getController()->get($this, $options);' . \PHP_EOL
+					. \PHP_EOL
+					. 'if (null === $relative || {relative_check}) {' . \PHP_EOL
+					. '	return $relative;' . \PHP_EOL
+					. '}' . \PHP_EOL
+					. \PHP_EOL
+					. 'throw new {orm_runtime_exception_fqn}(\sprintf(\'The virtual relation "{relation_name}" of the table "{host_name}" answered %s where {relative_hint} is declared.\', \get_debug_type($relative)));';
+
+			$m->setReturnType($relative_hint);
+			$m->addChild(Str::interpolate($body, $rel_inject));
 		}
 
 		$m->setComment($comment);
+	}
+
+	/**
+	 * The type hint of a virtual relation's relative, null allowed: a to-one relation answers null
+	 * where there is no relative.
+	 */
+	private function nullableTypeHintString(Table|TypeInterface $relative_type): string
+	{
+		if ($relative_type instanceof Table) {
+			return $this->preserveGenerics(new PHPType('null', ORMClassKind::ENTITY->getClassFQN($relative_type)), true);
+		}
+
+		$hint = $relative_type->getReadTypeHint();
+		$hint->nullable();
+
+		return $this->toTypeHintString($hint);
+	}
+
+	/**
+	 * The test a value passes when it is what a type hint declares, as PHP code reading
+	 * `$relative`, or null where the hint allows anything. Null itself is the caller's to allow.
+	 */
+	private function relativeCheck(ORMTypeHint $hint): ?string
+	{
+		$checks   = [];
+		$php_type = $hint->getPHPType();
+
+		if (null !== $php_type) {
+			$printer = new PHPPrinter();
+
+			foreach ($php_type->getTypes() as $type) {
+				$name = \is_string($type) ? $type : $printer->printType(new PHPType($type), ['with_generics' => false]);
+				$name = \explode('<', $name, 2)[0];
+
+				$check = match (\strtolower(\ltrim($name, '?'))) {
+					'null'   => '',
+					'mixed'  => null,
+					'string' => '\\is_string($relative)',
+					'int'    => '\\is_int($relative)',
+					'float'  => '\\is_float($relative)',
+					'bool'   => '\\is_bool($relative)',
+					'array'  => '\\is_array($relative)',
+					'list'   => '(\\is_array($relative) && \\array_is_list($relative))',
+					default  => '$relative instanceof ' . (\str_starts_with($name, '\\') ? $name : '\\' . $name),
+				};
+
+				if (null === $check) {
+					return null;
+				}
+
+				if ('' !== $check) {
+					$checks[] = $check;
+				}
+			}
+		} else {
+			foreach ($hint->getUniversalTypes() as $type) {
+				$check = match ($type) {
+					ORMUniversalType::LIST => '(\\is_array($relative) && \\array_is_list($relative))',
+					ORMUniversalType::MAP  => '$relative instanceof \\' . Map::class,
+					ORMUniversalType::DECIMAL,
+					ORMUniversalType::STRING,
+					ORMUniversalType::BIGINT                         => '\\is_string($relative)',
+					ORMUniversalType::BOOL                           => '\\is_bool($relative)',
+					ORMUniversalType::FLOAT                          => '\\is_float($relative)',
+					ORMUniversalType::INT                            => '\\is_int($relative)',
+					ORMUniversalType::NULL                           => '',
+					ORMUniversalType::ANY, ORMUniversalType::UNKNOWN => null,
+				};
+
+				if (null === $check) {
+					return null;
+				}
+
+				if ('' !== $check) {
+					$checks[] = $check;
+				}
+			}
+		}
+
+		return [] === $checks ? null : \implode(' || ', \array_unique($checks));
 	}
 
 	/**

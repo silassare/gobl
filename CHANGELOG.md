@@ -1,5 +1,15 @@
 ### Unreleased (3.0.x-dev)
 
+- **A virtual relation's generated getter answers null, names a missing relation and checks what
+  it is given.** A to-one getter was declared as its relative, never null, while a controller's
+  `get()` answers null where there is none (a `TypeError`); it now returns the relative or null,
+  and checks the value at run time against the declared type (`instanceof` for a class or an
+  entity, `is_*` for a scalar, a list for a list), throwing an `ORMRuntimeException` that names the
+  relation, the table, what was answered and what is declared. A relative of any type is returned
+  as it is. Every getter reads its relation with the new `Table::getVirtualRelationOrFail()`, so a
+  relation the code that adds it has not added yet is a `DBALRuntimeException` naming it, not a
+  call on null.
+
 - **The generated TypeScript imports its own files with their extension** (`./db/Account.ts`,
   `./base/AccountBase.ts`, `../../enums.ts`, `./AccountShape.ts`), as `./enums.ts` already was:
   Node resolves a module it runs directly only so, which is how a project's own scripts (a

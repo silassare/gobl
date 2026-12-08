@@ -23,8 +23,8 @@ use Override;
 
 /**
  * A virtual relation answering what it is given to answer: rows of a table or a value of a type.
- * What a shape reads of one is its relative type and whether it is private; nothing reaches its
- * controller.
+ * What a shape reads of one is its relative type and whether it is private; a generated getter
+ * reaches its controller, where one is given.
  *
  * @extends VirtualRelation<null|scalar|array|JsonSerializable, array, array>
  *
@@ -39,6 +39,7 @@ final class ValueVirtualRelation extends VirtualRelation
 		private readonly Table|TypeInterface $relative,
 		bool $paginated = false,
 		private readonly bool $private = false,
+		private readonly ?RelationControllerInterface $controller = null,
 	) {
 		parent::__construct($namespace, $table_name, $name, $paginated);
 	}
@@ -58,6 +59,6 @@ final class ValueVirtualRelation extends VirtualRelation
 	#[Override]
 	public function getController(): RelationControllerInterface
 	{
-		throw new DBALRuntimeException('Not reached.');
+		return $this->controller ?? throw new DBALRuntimeException('Not reached.');
 	}
 }
