@@ -12,10 +12,10 @@
 import { register as _r } from 'gobl-utils-ts';
 
 
-import Client from './db/Client';
-import Account from './db/Account';
-import Transaction from './db/Transaction';
-import Currency from './db/Currency';
+import Client from './db/Client.ts';
+import Account from './db/Account.ts';
+import Transaction from './db/Transaction.ts';
+import Currency from './db/Currency.ts';
 
 
 _r('Client', Client);
@@ -26,10 +26,10 @@ _r('Currency', Currency);
 
 export * from './enums.ts';
 
-export type { ClientRow } from './db/base/ClientBase';
-export type { AccountRow } from './db/base/AccountBase';
-export type { TransactionRow } from './db/base/TransactionBase';
-export type { CurrencyRow } from './db/base/CurrencyBase';
+export type { ClientRow } from './db/base/ClientBase.ts';
+export type { AccountRow } from './db/base/AccountBase.ts';
+export type { TransactionRow } from './db/base/TransactionBase.ts';
+export type { CurrencyRow } from './db/base/CurrencyBase.ts';
 
 export {
 	Client,

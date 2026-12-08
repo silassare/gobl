@@ -12,7 +12,7 @@
 
 import { getEntityCache, type GoblEntityData } from "gobl-utils-ts";
 
-import TransactionBase from "./base/TransactionBase";
+import TransactionBase from "./base/TransactionBase.ts";
 
 export default class Transaction extends TransactionBase {
 	constructor(data?: GoblEntityData) {

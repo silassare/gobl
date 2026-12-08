@@ -1,5 +1,11 @@
 ### Unreleased (3.0.x-dev)
 
+- **The generated TypeScript imports its own files with their extension** (`./db/Account.ts`,
+  `./base/AccountBase.ts`, `../../enums.ts`, `./AccountShape.ts`), as `./enums.ts` already was:
+  Node resolves a module it runs directly only so, which is how a project's own scripts (a
+  definitions checker reading the shapes) run. A consumer compiles them with TypeScript's
+  `allowImportingTsExtensions` (or `rewriteRelativeImportExtensions` where it emits).
+
 - **A virtual relation is in a table's shape, with what it answers.** `ORMShape::ofTable()` lists
   each one in `relations` beside the others, marked `virtual: true`: by its `target` morph type
   where its relative type is a table, by the `shape` of its value where it is a type (one item of

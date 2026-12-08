@@ -12,7 +12,7 @@
 import { register as _r } from 'gobl-utils-ts';
 {/raw}
 
-{@each _:name in entities}import {= name} from './db/{= name}';
+{@each _:name in entities}import {= name} from './db/{= name}.ts';
 {/each}
 
 {@each _:name in entities}_r('{= name}', {= name});
@@ -20,7 +20,7 @@ import { register as _r } from 'gobl-utils-ts';
 
 export * from './enums.ts';
 
-{@each _base:name in rows}export type {='{'} {= name}Row {='}'} from './db/base/{= _base}';
+{@each _base:name in rows}export type {='{'} {= name}Row {='}'} from './db/base/{= _base}.ts';
 {/each}
 export {='{'}
 {@each _:name in entities}	{= name},

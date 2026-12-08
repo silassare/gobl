@@ -81,6 +81,8 @@ final class CSGeneratorTSShapeTest extends BaseTestCase
 		$index = (string) \file_get_contents($out . '/gobl/db/shapes/index.ts');
 
 		self::assertStringContainsString("'accounts': {", $index);
+		// Each file by its name with its extension, as Node resolves a module it runs directly.
+		self::assertStringContainsString("from './AccountShape.ts';", $index);
 		self::assertStringContainsString('read: ACCOUNT_SHAPE,', $index);
 		self::assertStringContainsString('write: ACCOUNT_WRITE_SHAPE,', $index);
 

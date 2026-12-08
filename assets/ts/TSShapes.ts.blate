@@ -11,7 +11,7 @@
 {@raw}
 import type { EntityDescriptions, EntityRegistry } from '@oweb-io/schema';
 {/raw}
-{@each shape:name in shapes}import {='{'} {= shape.const}_ENTITY, {= shape.const}_SHAPE, {= shape.const}_WRITE_SHAPE {='}'} from './{= name}Shape';
+{@each shape:name in shapes}import {='{'} {= shape.const}_ENTITY, {= shape.const}_SHAPE, {= shape.const}_WRITE_SHAPE {='}'} from './{= name}Shape.ts';
 {/each}
 
 export {='{'}

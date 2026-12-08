@@ -12,7 +12,7 @@
 
 import { getEntityCache, type GoblEntityData } from "gobl-utils-ts";
 
-import ClientBase from "./base/ClientBase";
+import ClientBase from "./base/ClientBase.ts";
 
 export default class Client extends ClientBase {
 	constructor(data?: GoblEntityData) {

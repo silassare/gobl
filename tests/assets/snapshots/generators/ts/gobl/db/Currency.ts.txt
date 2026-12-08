@@ -12,7 +12,7 @@
 
 import { getEntityCache, type GoblEntityData } from "gobl-utils-ts";
 
-import CurrencyBase from "./base/CurrencyBase";
+import CurrencyBase from "./base/CurrencyBase.ts";
 
 export default class Currency extends CurrencyBase {
 	constructor(data?: GoblEntityData) {

@@ -12,7 +12,7 @@
 {@raw}
 import { getEntityCache, type GoblEntityData } from "gobl-utils-ts";
 {/raw}
-import {= class.entity_base} from "./base/{= class.entity_base}";
+import {= class.entity_base} from "./base/{= class.entity_base}.ts";
 
 export default class {= class.entity} extends {= class.entity_base} {='{'}
 	constructor(data?: GoblEntityData) {='{'}

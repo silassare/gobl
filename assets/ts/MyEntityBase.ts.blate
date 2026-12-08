@@ -11,7 +11,7 @@
 {@raw}
 import {GoblEntity, type GoblRowOf} from 'gobl-utils-ts';
 {/raw}{@if $length(enums_used)}
-import {='{'} {@each name:i in enums_used}{@if i}, {/if}{= name}{/each} {='}'} from '../../enums';{/if}
+import {='{'} {@each name:i in enums_used}{@if i}, {/if}{= name}{/each} {='}'} from '../../enums.ts';{/if}
 
 export default abstract class {= class.entity_base} extends GoblEntity {='{'}
 	public static readonly PREFIX = '{= columns_prefix}';
