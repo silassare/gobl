@@ -19,6 +19,7 @@ use Gobl\DBAL\Relations\LinkJoin;
 use Gobl\DBAL\Relations\LinkMorph;
 use Gobl\DBAL\Relations\LinkThrough;
 use Gobl\ORM\ORMController;
+use Gobl\ORM\ORMEntityRelationController;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversMethod;
@@ -36,6 +37,7 @@ use PHPUnit\Framework\Attributes\CoversMethod;
 #[CoversClass(LinkThrough::class)]
 #[CoversMethod(ORMController::class, 'getAllRelativesBatch')]
 #[CoversMethod(ORMController::class, 'getRelativeBatch')]
+#[CoversMethod(ORMEntityRelationController::class, 'getBatch')]
 final class ORMBatchRelationMySQLLiveTest extends ORMLiveBatchRelationTestCase
 {
 	#[Override]

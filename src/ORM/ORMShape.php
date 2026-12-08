@@ -30,6 +30,7 @@ use Gobl\DBAL\Types\TypeJson;
 use Gobl\DBAL\Types\TypeList;
 use Gobl\DBAL\Types\TypeMap;
 use Gobl\DBAL\Types\TypeString;
+use Gobl\ORM\Interfaces\ORMShapedInterface;
 use InvalidArgumentException;
 use PHPUtils\PortablePattern;
 
@@ -110,8 +111,10 @@ final class ORMShape
 	 *     label: null|string,
 	 *     types: array<string, string>,
 	 *     relations: array<string, array{
-	 *         target: string,
+	 *         target?: string,
+	 *         shape?: array<string, mixed>,
 	 *         multiple: bool,
+	 *         virtual?: true,
 	 *         columns?: array<string, string>,
 	 *         morph?: array{type_column: string, parent_type: string}
 	 *     }>,
@@ -238,25 +241,25 @@ final class ORMShape
 			case TypeList::NAME:
 				return [
 					't'     => 'array',
-					'items' => self::ofUniversal(
-						$type instanceof TypeList ? $type->getListOfUniversalType() : null
-					),
+					'items' => $type instanceof TypeList
+						? self::ofClass($type->getListOfClass()) ?? self::ofUniversal($type->getListOfUniversalType())
+						: self::ofUniversal(null),
 				];
 
 			case TypeMap::NAME:
 				return [
 					't'      => 'record',
-					'values' => self::ofUniversal(
-						$type instanceof TypeMap ? $type->getMapOfUniversalType() : null
-					),
+					'values' => $type instanceof TypeMap
+						? self::ofClass($type->getMapOfClass()) ?? self::ofUniversal($type->getMapOfUniversalType())
+						: self::ofUniversal(null),
 				];
 
 			case TypeJson::NAME:
-				return self::ofUniversal(
-					$type instanceof TypeJson && null === $type->getJsonOfClass()
-						? $type->getJsonOfUniversalType()
-						: null
-				);
+				return $type instanceof TypeJson
+					? self::ofClass($type->getJsonOfClass()) ?? self::ofUniversal(
+						null === $type->getJsonOfClass() ? $type->getJsonOfUniversalType() : null
+					)
+					: self::ofUniversal(null);
 
 			default:
 				break;
@@ -306,8 +309,12 @@ final class ORMShape
 	 * something no answer can carry. A private relation is left out, as a private column is, since
 	 * asking for one is refused.
 	 *
-	 * Virtual relations are left out too. What one answers is a method of the project's own, so
-	 * nothing here can say its shape, and listing it would invite a reader to type what it cannot.
+	 * A virtual relation is listed too, since a caller asks for it beside the row the same way. What
+	 * it answers is its relative type's: rows of a table are a `target`, as for any relation, and a
+	 * value is its `shape`, said by the type -- which is JSON where the type knows no more, and a
+	 * class's own answer where the value is held through one that says it
+	 * ({@see ORMShapedInterface}). `virtual` marks it, since no column carries it and a form has
+	 * nothing to pick for it.
 	 *
 	 * `columns` is which column carries the relation, this table's to the target's, by the prefixed
 	 * names rows carry: what tells a form that `account_client_id` **is** a client, read off the
@@ -318,8 +325,10 @@ final class ORMShape
 	 * it.
 	 *
 	 * @return array<string, array{
-	 *     target: string,
+	 *     target?: string,
+	 *     shape?: array<string, mixed>,
 	 *     multiple: bool,
+	 *     virtual?: true,
 	 *     columns?: array<string, string>,
 	 *     morph?: array{type_column: string, parent_type: string}
 	 * }>
@@ -344,6 +353,18 @@ final class ORMShape
 			}
 
 			$relations[$relation->getName()] = $described;
+		}
+
+		foreach ($table->getVirtualRelations(!$ignore_private) as $relation) {
+			$relative  = $relation->getRelativeType();
+			$described = $relative instanceof Table
+				? ['target' => $relative->getMorphType()]
+				: ['shape' => self::ofRelative($relative)];
+
+			$relations[$relation->getName()] = $described + [
+				'multiple' => $relation->isPaginated(),
+				'virtual'  => true,
+			];
 		}
 
 		return $relations;
@@ -605,6 +626,36 @@ final class ORMShape
 		return 'int' === $type->getOption(TypeEnum::OPTION_ENUM_BACKING)
 			? ['t' => 'number', 'integer' => true, 'values' => \array_map('intval', $values)]
 			: ['t' => 'string', 'values' => \array_map('strval', $values)];
+	}
+
+	/**
+	 * What a virtual relation answers when it is a value and not rows: one item of it where the
+	 * relation is paginated, as the relative type says.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function ofRelative(TypeInterface $type): array
+	{
+		$shape = self::ofType($type, self::SIDE_READ);
+
+		if ($type->isNullable()) {
+			$shape['nullable'] = true;
+		}
+
+		return $shape;
+	}
+
+	/**
+	 * What a value held through a class is, where the class says it ({@see ORMShapedInterface}),
+	 * or null where it does not and the value is known only as JSON.
+	 *
+	 * @param null|class-string $class
+	 *
+	 * @return null|array<string, mixed>
+	 */
+	private static function ofClass(?string $class): ?array
+	{
+		return null !== $class && \is_a($class, ORMShapedInterface::class, true) ? $class::shape() : null;
 	}
 
 	/**

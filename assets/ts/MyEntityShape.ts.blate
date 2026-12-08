@@ -42,6 +42,7 @@ export const {= shape.const}_WRITE_SHAPE: Shape = {= shape.write};
  *
  * `relations` is what may be read **beside** a row: each name, the morph type it points at, and
  * whether it is one row or many. A to-many one is paginated and has its own endpoint, so asking for
- * it with the row is asking for something no answer can carry.
+ * it with the row is asking for something no answer can carry. A virtual one is marked `virtual`
+ * and points at a morph type where it answers rows, or carries the `shape` of the value it answers.
  */
 export const {= shape.const}_ENTITY = {= shape.entity} as const;

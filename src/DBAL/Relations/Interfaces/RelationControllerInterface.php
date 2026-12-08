@@ -118,15 +118,17 @@ interface RelationControllerInterface
 	/**
 	 * Loads relatives for multiple host entities in a single batch operation when possible.
 	 *
-	 * The returned map is keyed by {@see ORMEntity::toIdentityKey()} of each host. Every
-	 * entry is an array of relatives (possibly empty). Implementations that cannot batch
-	 * MAY throw \BadMethodCallException; callers must catch it and fall back to per-host
-	 * calls.
+	 * The returned map is keyed by {@see ORMEntity::toIdentityKey()} of each host. Each entry
+	 * is what {@see self::get()} answers for that host where the relation answers one -- the
+	 * relative itself, or null -- and the list of its relatives (possibly empty) where it answers
+	 * many: so a caller puts an entry on its host as it is, whichever the relation is.
+	 * Implementations that cannot batch MAY throw \BadMethodCallException; callers must catch it
+	 * and fall back to per-host calls.
 	 *
 	 * @param ORMEntity[]         $host_entities the host entities to load relatives for
 	 * @param ORMOptionsInterface $options       the options with filters, pagination, etc. to apply to each host entity's relatives
 	 *
-	 * @return array<string, TRelative[]>
+	 * @return array<string, null|TRelative|list<TRelative>>
 	 */
 	public function getBatch(array $host_entities, ORMOptionsInterface $options): array;
 }

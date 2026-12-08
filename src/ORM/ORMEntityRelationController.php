@@ -299,11 +299,17 @@ class ORMEntityRelationController implements RelationControllerInterface
 	}
 
 	/**
+	 * Each host's relative where the relation answers one, the list of them where it answers many.
+	 *
 	 * @throws GoblException
 	 */
 	#[Override]
 	public function getBatch(array $host_entities, ORMOptionsInterface $options): array
 	{
+		if (!$this->relation->isPaginated()) {
+			return $this->controller->getRelativeBatch($host_entities, $this->relation, $options);
+		}
+
 		return $this->controller->getAllRelativesBatch(
 			$host_entities,
 			$this->relation,

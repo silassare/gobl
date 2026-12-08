@@ -1,5 +1,23 @@
 ### Unreleased (3.0.x-dev)
 
+- **A virtual relation is in a table's shape, with what it answers.** `ORMShape::ofTable()` lists
+  each one in `relations` beside the others, marked `virtual: true`: by its `target` morph type
+  where its relative type is a table, by the `shape` of its value where it is a type (one item of
+  it where the relation is paginated, `nullable` where the type is). A private one is left out as a
+  private relation is. A reader of the shapes that took every relation to have a `target` reads
+  one of the two now.
+- **`RelationControllerInterface::getBatch()` answers each host's relative where the relation
+  answers one**, and the list of them where it answers many: what `get()` answers for that host, so
+  a caller puts an entry on its host as it is. Its docblock said every entry was a list, while a
+  caller putting a to-one relation on its rows reads the relative itself;
+  `ORMEntityRelationController::getBatch()` loads one relative per host for a to-one relation
+  now, where it answered a list of one. **Breaking** for a caller of it on a to-one relation, and for
+  a virtual relation's controller that answered lists for one.
+- **A class says what its values are: `ORMShapedInterface`.** Its static `shape()` answers what its
+  `jsonSerialize()` produces, in the shape vocabulary; a `json` column of that class, a list of it
+  and a map of it are shaped by that answer instead of as JSON, and so is a virtual relation
+  answering one.
+
 - **A bulk create: several rows the caller gives, created together.** `ActionType::CREATE_BULK`,
   `CRUD::assertCreateBulk()` dispatching `BeforeCreateBulk` (the table and every form, asked once
   before any row), `CRUDEventProducer::onBeforeCreateBulk()`, and `ORMController::addItems()`,

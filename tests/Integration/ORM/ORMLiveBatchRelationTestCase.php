@@ -20,6 +20,8 @@ use Gobl\DBAL\Interfaces\RDBMSInterface;
 use Gobl\ORM\Generators\CSGeneratorORM;
 use Gobl\ORM\ORM;
 use Gobl\ORM\ORMEntity;
+use Gobl\ORM\ORMEntityRelationController;
+use Gobl\ORM\ORMOptions;
 use Gobl\Tests\BaseTestCase;
 use Gobl\Tests\TestLog;
 use Gobl\Tests\TestPaths;
@@ -304,6 +306,36 @@ abstract class ORMLiveBatchRelationTestCase extends BaseTestCase
 
 		self::assertNotNull($found3, 'Linux Primer must have an author');
 		self::assertSame($bobId, $found3->toIdentityKey());
+	}
+
+	/**
+	 * A relation's controller batches as its host is read: each book's author itself, each
+	 * author's list of books, so a caller puts an entry on its host whichever the relation is.
+	 */
+	public function testARelationControllerBatchesOneRelativeOrAListAsTheRelationAnswers(): void
+	{
+		$db      = static::db();
+		$author  = $db->getTableOrFail('bat_books')->getRelation('author');
+		$books   = $db->getTableOrFail('bat_authors')->getRelation('books');
+		$options = new ORMOptions();
+
+		self::assertNotNull($author);
+		self::assertNotNull($books);
+
+		$phpManual = static::$fixture['php_manual'];
+		$alice     = static::$fixture['alice'];
+
+		$one = new ORMEntityRelationController($author)->getBatch([$phpManual], $options);
+
+		$found = $one[$phpManual->toIdentityKey()] ?? null;
+
+		self::assertInstanceOf(ORMEntity::class, $found);
+		self::assertSame($alice->toIdentityKey(), $found->toIdentityKey());
+
+		$many = new ORMEntityRelationController($books)->getBatch([$alice], $options);
+
+		self::assertIsArray($many[$alice->toIdentityKey()] ?? null);
+		self::assertCount(2, $many[$alice->toIdentityKey()]);
 	}
 
 	/**

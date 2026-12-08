@@ -21,11 +21,19 @@ use Gobl\DBAL\Types\TypeDate;
 use Gobl\DBAL\Types\TypeDecimal;
 use Gobl\DBAL\Types\TypeEnum;
 use Gobl\DBAL\Types\TypeFloat;
+use Gobl\DBAL\Types\TypeJson;
+use Gobl\DBAL\Types\TypeList;
+use Gobl\DBAL\Types\TypeMap;
 use Gobl\DBAL\Types\TypeString;
+use Gobl\ORM\ORM;
 use Gobl\ORM\ORMShape;
 use Gobl\Tests\BaseTestCase;
 use Gobl\Tests\Fixtures\RegistryCheckedType;
+use Gobl\Tests\Fixtures\SampleJsonOf;
 use Gobl\Tests\Fixtures\SampleKind;
+use Gobl\Tests\Fixtures\ShapedJsonOf;
+use Gobl\Tests\Fixtures\ValueVirtualRelation;
+use Gobl\Tests\TestPaths;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
@@ -498,5 +506,82 @@ final class ORMShapeTest extends BaseTestCase
 		);
 
 		self::assertSame(['t' => 'exact', 'scale' => 6], $decimal);
+	}
+
+	/**
+	 * A value held through a class that says what it is takes the class's answer, as a whole json
+	 * column, a list's items and a map's values; a class that does not say stays JSON.
+	 */
+	public function testAClassThatSaysItsShapeIsReadThroughEachTypeHoldingIt(): void
+	{
+		$shape = ShapedJsonOf::shape();
+
+		self::assertSame($shape, ORMShape::ofType(new TypeJson()->jsonOf(ShapedJsonOf::class), ORMShape::SIDE_READ));
+		self::assertSame(
+			['t' => 'array', 'items' => $shape],
+			ORMShape::ofType(new TypeList()->listOf(ShapedJsonOf::class), ORMShape::SIDE_READ)
+		);
+		self::assertSame(
+			['t' => 'record', 'values' => $shape],
+			ORMShape::ofType(new TypeMap()->mapOf(ShapedJsonOf::class), ORMShape::SIDE_READ)
+		);
+		self::assertSame(['t' => 'json'], ORMShape::ofType(new TypeJson()->jsonOf(SampleJsonOf::class), ORMShape::SIDE_READ));
+	}
+
+	/**
+	 * A virtual relation is asked for beside the row as any other, so it is listed: its target where
+	 * it answers rows of a table, its shape where it answers a value, `virtual` either way, and a
+	 * private one left out as a private relation is.
+	 */
+	public function testAVirtualRelationIsListedWithItsTargetOrItsShape(): void
+	{
+		$db = self::getNewDbInstance();
+
+		$db->ns('virtual_test')
+			->schema([
+				'posts' => [
+					'column_prefix' => 'post',
+					'morph_type'    => 'articles',
+					'constraints'   => [['type' => 'primary_key', 'columns' => ['id']]],
+					'columns'       => [
+						'id' => ['type' => 'bigint', 'auto_increment' => true, 'unsigned' => true],
+					],
+				],
+			]);
+
+		$posts = $db->getTableOrFail('posts');
+
+		// A virtual relation finds its host table through the ORM, as a project's does.
+		\is_dir(TestPaths::OUTPUT) || \mkdir(TestPaths::OUTPUT, 0o755, true);
+		ORM::declareNamespace('virtual_test', $db, TestPaths::OUTPUT);
+
+		try {
+			$this->assertVirtualRelationsListed($posts);
+		} finally {
+			ORM::undeclareNamespace('virtual_test');
+		}
+	}
+
+	private function assertVirtualRelationsListed(Table $posts): void
+	{
+		$posts->addVirtualRelation(
+			new ValueVirtualRelation('virtual_test', 'posts', 'summary', new TypeJson()->jsonOf(ShapedJsonOf::class)->nullable())
+		);
+		$posts->addVirtualRelation(
+			new ValueVirtualRelation('virtual_test', 'posts', 'related', $posts, true)
+		);
+		$posts->addVirtualRelation(
+			new ValueVirtualRelation('virtual_test', 'posts', 'notes', new TypeJson(), false, true)
+		);
+
+		self::assertSame([
+			'summary' => ['shape' => [...ShapedJsonOf::shape(), 'nullable' => true], 'multiple' => false, 'virtual' => true],
+			'related' => ['target' => 'articles', 'multiple' => true, 'virtual' => true],
+		], ORMShape::ofTable($posts)['relations']);
+
+		self::assertSame(
+			['summary', 'related', 'notes'],
+			\array_keys(ORMShape::ofTable($posts, false)['relations'])
+		);
 	}
 }
