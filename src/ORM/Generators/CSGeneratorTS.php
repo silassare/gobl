@@ -38,6 +38,9 @@ final class CSGeneratorTS extends CSGenerator
 	 */
 	protected bool $generate_shapes = false;
 
+	/** Whether the shapes are all that is written ({@see self::generateShapesOnly()}). */
+	protected bool $shapes_only = false;
+
 	/**
 	 * Writes a shape beside each generated entity: what a row of it is, what writing one takes,
 	 * and what identifies one.
@@ -48,6 +51,24 @@ final class CSGeneratorTS extends CSGenerator
 	public function generateShapes(bool $generate = true): static
 	{
 		$this->generate_shapes = $generate;
+
+		return $this;
+	}
+
+	/**
+	 * Writes the shapes and nothing else: no entity class, no enum, no bundle.
+	 *
+	 * For a caller that reads the structure of the tables (a build checking what a page reads of a
+	 * row) and has no use for the records: the shapes import nothing of the entities, so they stand
+	 * without them, and without the runtime the entities need.
+	 */
+	public function generateShapesOnly(bool $only = true): static
+	{
+		$this->shapes_only = $only;
+
+		if ($only) {
+			$this->generate_shapes = true;
+		}
 
 		return $this;
 	}
@@ -78,7 +99,9 @@ final class CSGeneratorTS extends CSGenerator
 		$path_db      = $path_gobl . $ds . 'db';
 		$path_db_base = $path_db . $ds . 'base';
 
-		$fs->mkdir($path_db_base);
+		if (!$this->shapes_only) {
+			$fs->mkdir($path_db_base);
+		}
 
 		$ts_entity_class_tpl      = Gobl::getTemplateCompiler('ts.entity.class');
 		$ts_entity_base_class_tpl = Gobl::getTemplateCompiler('ts.entity.base.class');
@@ -120,8 +143,11 @@ final class CSGeneratorTS extends CSGenerator
 			$entity_base_content                      = $ts_entity_base_class_tpl->runGet($inject);
 			$bundle_inject['entities'][$entity_class] = $entity_content;
 			$bundle_inject['rows'][$entity_class]     = $entity_base_class;
-			$this->writeFile($path_db_base . $ds . $entity_base_class . '.ts', $entity_base_content);
-			$this->writeFile($path_db . $ds . $entity_class . '.ts', $entity_content, false);
+
+			if (!$this->shapes_only) {
+				$this->writeFile($path_db_base . $ds . $entity_base_class . '.ts', $entity_base_content);
+				$this->writeFile($path_db . $ds . $entity_class . '.ts', $entity_content, false);
+			}
 
 			if (!$this->generate_shapes) {
 				continue;
@@ -142,10 +168,13 @@ final class CSGeneratorTS extends CSGenerator
 		$bundle_inject['gobl_version'] = GOBL_VERSION;
 		$bundle_inject['enums']        = $this->enums_infos;
 
-		$this->writeFile($path_gobl . $ds . 'enums.ts', $ts_enums_tpl->runGet($bundle_inject));
-		$this->writeFile($path_gobl . $ds . 'index.ts', $ts_bundle_tpl->runGet($bundle_inject));
+		if (!$this->shapes_only) {
+			$this->writeFile($path_gobl . $ds . 'enums.ts', $ts_enums_tpl->runGet($bundle_inject));
+			$this->writeFile($path_gobl . $ds . 'index.ts', $ts_bundle_tpl->runGet($bundle_inject));
+		}
 
-		if ([] !== $shapes_inject) {
+		// Asked for alone, the index is written even of no table: what imports it still finds it.
+		if ([] !== $shapes_inject || $this->shapes_only) {
 			$shapes_bundle = $bundle_inject;
 
 			$shapes_bundle['shapes'] = $shapes_inject;

@@ -42,6 +42,31 @@ final class CSGeneratorTSShapeTest extends BaseTestCase
 		self::assertFileExists($out . '/gobl/db/base/AccountBase.ts');
 	}
 
+	/**
+	 * Asked for alone, the shapes are all there is: no entity, no enum, no bundle, so nothing that
+	 * needs the entities' runtime.
+	 */
+	public function testTheShapesAreWrittenAloneWhereAskedForAlone(): void
+	{
+		$out = TestPaths::OUTPUT . \DIRECTORY_SEPARATOR . 'shapes-only';
+
+		self::rmDirRecursive($out);
+		\mkdir($out, 0o755, true);
+
+		$db = self::getNewDbInstanceWithSchema();
+
+		new CSGeneratorTS($db)
+			->generateShapesOnly()
+			->generate($db->getTables(), $out);
+
+		self::assertFileExists($out . '/gobl/db/shapes/index.ts');
+		self::assertFileExists($out . '/gobl/db/shapes/AccountShape.ts');
+		self::assertDirectoryDoesNotExist($out . '/gobl/db/base');
+		self::assertFileDoesNotExist($out . '/gobl/db/Account.ts');
+		self::assertFileDoesNotExist($out . '/gobl/index.ts');
+		self::assertFileDoesNotExist($out . '/gobl/enums.ts');
+	}
+
 	public function testEachEntityGetsItsTwoShapesAndWhatIdentifiesIt(): void
 	{
 		$out = $this->generate(true);

@@ -1,5 +1,10 @@
 ### Unreleased (3.0.x-dev)
 
+- **The TypeScript generator writes the shapes alone where asked**: `CSGeneratorTS::generateShapesOnly()`
+  writes `gobl/db/shapes/` (each table's shapes and their index) and no entity, enum or bundle. The
+  shapes import only `@oweb-io/schema`, so a build reading the tables' structure takes them without
+  the entities or the runtime they need.
+
 - **A virtual relation's generated getter answers null, names a missing relation and checks what
   it is given.** A to-one getter was declared as its relative, never null, while a controller's
   `get()` answers null where there is none (a `TypeError`); it now returns the relative or null,
