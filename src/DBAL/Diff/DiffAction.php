@@ -24,12 +24,37 @@ abstract class DiffAction implements ArrayCapableInterface
 	use ArrayCapableTrait;
 
 	/**
+	 * Whether the action comes with its table's creation or removal: a key or an index of a table
+	 * the same diff adds or deletes. A driver that writes a table's keys inside its creation, or
+	 * whose removal of a table takes its keys with it, has nothing more to write for it.
+	 */
+	private bool $with_its_table = false;
+
+	/**
 	 * DiffAction constructor.
 	 *
 	 * @param DiffActionType $type   the type of diff action
 	 * @param string         $reason the human-readable reason describing why this action was generated
 	 */
 	public function __construct(protected DiffActionType $type, protected string $reason) {}
+
+	/**
+	 * Marks the action as coming with its table's creation or removal.
+	 */
+	public function withItsTable(): static
+	{
+		$this->with_its_table = true;
+
+		return $this;
+	}
+
+	/**
+	 * Whether the action comes with its table's creation or removal.
+	 */
+	public function isWithItsTable(): bool
+	{
+		return $this->with_its_table;
+	}
 
 	/**
 	 * Gets the reason.

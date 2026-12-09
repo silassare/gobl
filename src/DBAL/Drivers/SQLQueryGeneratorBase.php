@@ -119,6 +119,17 @@ abstract class SQLQueryGeneratorBase implements QueryGeneratorInterface
 	}
 
 	/**
+	 * Each action's query, one after the other.
+	 *
+	 * @throws DBALException
+	 */
+	#[Override]
+	public function buildDiffQuery(array $actions): string
+	{
+		return \implode(\PHP_EOL, \array_map($this->buildDiffActionQuery(...), $actions));
+	}
+
+	/**
 	 * @throws DBALException
 	 */
 	#[Override]

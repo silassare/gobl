@@ -500,6 +500,99 @@ final class MigrationRunnerTest extends BaseTestCase
 	}
 
 	/**
+	 * Two tables added at once, one referencing the other: the migration runs on every driver,
+	 * SQLite's included, whose key is written inside its table's creation; the key holds; and the
+	 * migration rolls back, the tables' keys going with them.
+	 */
+	#[DataProvider('availableDrivers')]
+	public function testADiffAddingTablesWithAForeignKeyRunsHoldsAndRollsBack(string $driver): void
+	{
+		$db_from = $this->runWithTestDb($driver, static function (): void {});
+		$db_to   = $this->runWithTestDb($driver, self::authorsAndBooks(true));
+
+		$live   = $this->getNewDbInstance($driver);
+		$runner = new MigrationRunner($live);
+
+		$runner->add(new Diff($db_from, $db_to)->makeMigrationInstance(1, 'Authors and books'));
+
+		self::assertSame([1], $runner->migrate());
+
+		$this->assertTheKeyHolds($live, $db_to);
+
+		self::assertSame([1], $runner->rollback());
+		self::assertFalse($this->tableExists($live, $db_to->getTableOrFail('books')->getFullName()));
+		self::assertFalse($this->tableExists($live, $db_to->getTableOrFail('authors')->getFullName()));
+	}
+
+	/**
+	 * A key added to a table that exists and holds rows: SQLite has no form of it but rebuilding the
+	 * table, which keeps its rows, its unique key and its index; the key holds; and rolled back, the
+	 * table is rebuilt without it, its rows still there.
+	 */
+	#[DataProvider('availableDrivers')]
+	public function testAForeignKeyAddedToATableWithRowsKeepsThemAndRollsBack(string $driver): void
+	{
+		$db_from = $this->runWithTestDb($driver, self::authorsAndBooks(false));
+		$db_to   = $this->runWithTestDb($driver, self::authorsAndBooks(true));
+
+		$live   = $this->getNewDbInstance($driver);
+		$runner = new MigrationRunner($live);
+
+		$db_none = $this->runWithTestDb($driver, static function (): void {});
+
+		$runner->add(
+			new Diff($db_none, $db_from)->makeMigrationInstance(1, 'Authors and books'),
+			new Diff($db_from, $db_to)->makeMigrationInstance(2, 'A book has its author'),
+		);
+
+		self::assertSame([1], $runner->migrate(1));
+
+		[$authors, $books, $insert_author, $insert_book] = $this->authorsAndBooksSql($live, $db_to);
+
+		$live->insert($insert_author, ['Ama']);
+		$live->insert($insert_book, ['Sunrise', 1]);
+
+		// A connection checking keys still checks them after a rebuild switched them off for it.
+		$this->enforceForeignKeys($live);
+
+		self::assertSame([2], $runner->migrate());
+
+		if (SQLite::NAME === $driver) {
+			self::assertSame(1, (int) $live->select('PRAGMA foreign_keys')->fetchColumn(), 'the key checks are back on');
+		}
+
+		$count = static fn (): int => (int) $live->select(\sprintf('SELECT COUNT(*) FROM %s', $books))->fetchColumn();
+
+		self::assertSame(1, $count(), 'the rows are kept');
+
+		$this->assertTheKeyHolds($live, $db_to, 1);
+
+		// The unique key on the title, and the index, came through the rebuild.
+		try {
+			$live->insert($insert_book, ['Sunrise', 1]);
+		} catch (Throwable) {
+			// Refused, as the unique key refuses it: what is counted below.
+		}
+
+		self::assertSame(1, $count(), 'the unique key on the title holds');
+
+		if (SQLite::NAME === $driver) {
+			$indexes = $live->select(\sprintf('PRAGMA index_list(%s)', $books))->fetchAll();
+
+			self::assertCount(2, $indexes, 'the unique key and the index, as indexes');
+		}
+
+		self::assertSame([2], $runner->rollback());
+		self::assertSame(1, $count(), 'the rows are kept as the key goes');
+
+		// No key any more: a book of an author who does not exist is taken.
+		$this->enforceForeignKeys($live);
+		$live->insert($insert_book, ['Orphan', 999]);
+
+		self::assertSame(2, $count());
+	}
+
+	/**
 	 * A migration file whose enum class is gone runs, and its default reaches the database.
 	 */
 	#[DataProvider('availableDrivers')]
@@ -611,6 +704,112 @@ final class MigrationRunnerTest extends BaseTestCase
 	// ------------------------------------------------------------------
 	// Fixtures
 	// ------------------------------------------------------------------
+
+	/**
+	 * Authors and their books, a book's title unique and its author indexed; with or without the
+	 * key from a book to its author.
+	 *
+	 * @return callable(NamespaceBuilder):void
+	 */
+	private static function authorsAndBooks(bool $with_key): callable
+	{
+		return static function (NamespaceBuilder $ns) use ($with_key): void {
+			$ns->table('authors', static function (TableBuilder $t): void {
+				$t->id();
+				$t->string('name')->min(1)->max(60);
+			});
+			$ns->table('books', static function (TableBuilder $t) use ($with_key): void {
+				$t->id();
+				$t->string('title')->min(1)->max(60);
+
+				if ($with_key) {
+					$t->foreign('author_id', 'authors', 'id');
+				} else {
+					$t->bigint('author_id')->unsigned();
+				}
+
+				$t->unique('title');
+				$t->index(['author_id']);
+			});
+		};
+	}
+
+	/**
+	 * A book of an author who does not exist is refused, and one of an author who does is taken.
+	 */
+	private function assertTheKeyHolds(RDBMSInterface $live, RDBMSInterface $db_to, int $books_before = 0): void
+	{
+		$this->enforceForeignKeys($live);
+
+		[$authors, $books, $insert_author, $insert_book] = $this->authorsAndBooksSql($live, $db_to);
+
+		try {
+			$live->insert($insert_book, ['Nobody wrote this', 999]);
+		} catch (Throwable) {
+			// Refused, as the key refuses it: what is counted below.
+		}
+
+		$count = static fn (): int => (int) $live->select(\sprintf('SELECT COUNT(*) FROM %s', $books))->fetchColumn();
+
+		self::assertSame($books_before, $count(), 'a book of an author who does not exist is refused');
+
+		$live->insert($insert_author, ['Kofi']);
+
+		$author_id = $this->quotedColumn($live, $db_to, 'authors', 'id');
+		$author    = (int) $live->select(\sprintf('SELECT MAX(%s) FROM %s', $author_id, $authors))->fetchColumn();
+
+		$live->insert($insert_book, ['Kofi\'s book', $author]);
+
+		self::assertSame($books_before + 1, $count());
+
+		$book_author = $this->quotedColumn($live, $db_to, 'books', 'author_id');
+
+		$live->delete(\sprintf('DELETE FROM %s WHERE %s = ?', $books, $book_author), [$author]);
+	}
+
+	/**
+	 * The quoted names of the authors and books tables, and the inserts of an author and of a book.
+	 *
+	 * @return array{string, string, string, string}
+	 */
+	private function authorsAndBooksSql(RDBMSInterface $live, RDBMSInterface $db_to): array
+	{
+		$quote   = $live->getGenerator()->quoteIdentifier(...);
+		$authors = $quote($db_to->getTableOrFail('authors')->getFullName());
+		$books   = $quote($db_to->getTableOrFail('books')->getFullName());
+
+		return [
+			$authors,
+			$books,
+			\sprintf('INSERT INTO %s (%s) VALUES (?)', $authors, $this->quotedColumn($live, $db_to, 'authors', 'name')),
+			\sprintf(
+				'INSERT INTO %s (%s, %s) VALUES (?, ?)',
+				$books,
+				$this->quotedColumn($live, $db_to, 'books', 'title'),
+				$this->quotedColumn($live, $db_to, 'books', 'author_id')
+			),
+		];
+	}
+
+	/**
+	 * A column's full name, quoted for the live database.
+	 */
+	private function quotedColumn(RDBMSInterface $live, RDBMSInterface $db_to, string $table, string $column): string
+	{
+		return $live->getGenerator()->quoteIdentifier(
+			$db_to->getTableOrFail($table)->getColumnOrFail($column)->getFullName()
+		);
+	}
+
+	/**
+	 * SQLite checks a key only on a connection that asks it to; the other drivers always do.
+	 */
+	private function enforceForeignKeys(RDBMSInterface $live): void
+	{
+		if ($live instanceof SQLite) {
+			$live->executeMulti('PRAGMA foreign_keys = ON;');
+		}
+	}
 
 	/**
 	 * Builds a locked DB with tables configured by $setup.

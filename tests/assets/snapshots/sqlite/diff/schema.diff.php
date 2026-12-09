@@ -63,14 +63,8 @@ return new class implements \Gobl\DBAL\Interfaces\MigrationInterface
 	{
 		
 		return <<<DIFF_SQL
-		-- constraints column mapping changed.
-		ALTER TABLE "gObL_accounts" DROP CONSTRAINT fk_gObL_accounts_gObL_currencies;
-		-- table "gObL_transactions" was deleted.
-		ALTER TABLE "gObL_transactions" DROP CONSTRAINT fk_gObL_transactions_gObL_accounts;
 		-- primary key constraint deleted
 		ALTER TABLE "gObL_currencies" DROP CONSTRAINT pk_gObL_currencies;
-		-- table "gObL_transactions" was deleted.
-		DROP INDEX "uc_gObL_transactions_b8af13ea9c8fe890c9979a1fa8dbde22";
 		-- table deleted
 		DROP TABLE "gObL_transactions";
 		-- column deleted
@@ -130,8 +124,32 @@ return new class implements \Gobl\DBAL\Interfaces\MigrationInterface
 		CREATE UNIQUE INDEX "uc_gObL_accounts_f9913917ef012372103dd1a027b2cd6a" ON "gObL_accounts" ("account_client_id" , "account_currency_code");
 		-- unique key constraint added
 		CREATE UNIQUE INDEX "uc_gObL_currencies_c13367945d5d4c91047b3b50234aa7ab" ON "gObL_currencies" ("currency_code");
-		-- constraints column mapping changed.
-		ALTER TABLE "gObL_accounts" ADD CONSTRAINT fk_gObL_accounts_gObL_currencies FOREIGN KEY ("account_currency_code") REFERENCES "gObL_currencies" ("currency_code") ON UPDATE NO ACTION ON DELETE NO ACTION;
+		-- table "gObL_accounts" rebuilt: SQLite adds or removes a foreign key only so.
+		PRAGMA foreign_keys = OFF;
+		--
+		-- Table structure for table "gObL_accounts__gobl_rebuild"
+		--
+		DROP TABLE IF EXISTS "gObL_accounts__gobl_rebuild";
+		CREATE TABLE "gObL_accounts__gobl_rebuild" (
+		"account_id" integer PRIMARY KEY AUTOINCREMENT,
+		"account_client_id" integer NOT NULL,
+		"account_label" varchar(60) NOT NULL,
+		"account_balance" numeric NOT NULL DEFAULT '0',
+		"account_currency_code" varchar(30) NOT NULL,
+		"account_data" text NOT NULL,
+		"account_created_at" integer NOT NULL,
+		"account_updated_at" integer NULL DEFAULT NULL,
+		"account_valid" integer NOT NULL DEFAULT '1',
+		CONSTRAINT fk_gObL_accounts_gObL_clients FOREIGN KEY ("account_client_id") REFERENCES "gObL_clients" ("client_id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+		CONSTRAINT fk_gObL_accounts_gObL_currencies FOREIGN KEY ("account_currency_code") REFERENCES "gObL_currencies" ("currency_code") ON UPDATE NO ACTION ON DELETE NO ACTION
+		);
+
+
+
+		INSERT INTO "gObL_accounts__gobl_rebuild" ("account_id" , "account_client_id" , "account_label" , "account_balance" , "account_currency_code" , "account_data" , "account_created_at" , "account_updated_at" , "account_valid") SELECT "account_id" , "account_client_id" , "account_label" , "account_balance" , "account_currency_code" , "account_data" , "account_created_at" , "account_updated_at" , "account_valid" FROM "gObL_accounts";
+		DROP TABLE "gObL_accounts";
+		ALTER TABLE "gObL_accounts__gobl_rebuild" RENAME TO "gObL_accounts";
+		CREATE UNIQUE INDEX "uc_gObL_accounts_f9913917ef012372103dd1a027b2cd6a" ON "gObL_accounts" ("account_client_id" , "account_currency_code");
 		DIFF_SQL;
 	}
 
@@ -143,8 +161,6 @@ return new class implements \Gobl\DBAL\Interfaces\MigrationInterface
 	{
 		
 		return <<<DIFF_SQL
-		-- constraints column mapping changed.
-		ALTER TABLE "gObL_accounts" DROP CONSTRAINT fk_gObL_accounts_gObL_currencies;
 		-- unique key constraint deleted
 		DROP INDEX "uc_gObL_accounts_f9913917ef012372103dd1a027b2cd6a";
 		-- unique key constraint deleted
@@ -207,7 +223,8 @@ return new class implements \Gobl\DBAL\Interfaces\MigrationInterface
 		"transaction_data" text NOT NULL,
 		"transaction_created_at" integer NOT NULL,
 		"transaction_updated_at" integer NOT NULL,
-		"transaction_valid" integer NOT NULL DEFAULT '1'
+		"transaction_valid" integer NOT NULL DEFAULT '1',
+		CONSTRAINT fk_gObL_transactions_gObL_accounts FOREIGN KEY ("transaction_account_id") REFERENCES "gObL_accounts" ("account_id") ON UPDATE NO ACTION ON DELETE NO ACTION
 		);
 
 
@@ -216,10 +233,31 @@ return new class implements \Gobl\DBAL\Interfaces\MigrationInterface
 		ALTER TABLE "gObL_currencies" ADD CONSTRAINT pk_gObL_currencies PRIMARY KEY ("ccy_code");
 		-- table "gObL_transactions" was added.
 		CREATE UNIQUE INDEX "uc_gObL_transactions_b8af13ea9c8fe890c9979a1fa8dbde22" ON "gObL_transactions" ("transaction_reference");
-		-- constraints column mapping changed.
-		ALTER TABLE "gObL_accounts" ADD CONSTRAINT fk_gObL_accounts_gObL_currencies FOREIGN KEY ("account_currency_code") REFERENCES "gObL_currencies" ("ccy_code") ON UPDATE NO ACTION ON DELETE NO ACTION;
-		-- table "gObL_transactions" was added.
-		ALTER TABLE "gObL_transactions" ADD CONSTRAINT fk_gObL_transactions_gObL_accounts FOREIGN KEY ("transaction_account_id") REFERENCES "gObL_accounts" ("account_id") ON UPDATE NO ACTION ON DELETE NO ACTION;
+		-- table "gObL_accounts" rebuilt: SQLite adds or removes a foreign key only so.
+		PRAGMA foreign_keys = OFF;
+		--
+		-- Table structure for table "gObL_accounts__gobl_rebuild"
+		--
+		DROP TABLE IF EXISTS "gObL_accounts__gobl_rebuild";
+		CREATE TABLE "gObL_accounts__gobl_rebuild" (
+		"account_id" integer PRIMARY KEY AUTOINCREMENT,
+		"account_client_id" integer NOT NULL,
+		"account_label" varchar(60) NOT NULL,
+		"account_balance" numeric NOT NULL DEFAULT '0',
+		"account_currency_code" varchar(30) NOT NULL,
+		"account_data" text NOT NULL,
+		"account_created_at" integer NOT NULL,
+		"account_updated_at" integer NOT NULL,
+		"account_valid" integer NOT NULL DEFAULT '1',
+		CONSTRAINT fk_gObL_accounts_gObL_clients FOREIGN KEY ("account_client_id") REFERENCES "gObL_clients" ("client_id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+		CONSTRAINT fk_gObL_accounts_gObL_currencies FOREIGN KEY ("account_currency_code") REFERENCES "gObL_currencies" ("ccy_code") ON UPDATE NO ACTION ON DELETE NO ACTION
+		);
+
+
+
+		INSERT INTO "gObL_accounts__gobl_rebuild" ("account_id" , "account_client_id" , "account_label" , "account_balance" , "account_currency_code" , "account_data" , "account_created_at" , "account_updated_at" , "account_valid") SELECT "account_id" , "account_client_id" , "account_label" , "account_balance" , "account_currency_code" , "account_data" , "account_created_at" , "account_updated_at" , "account_valid" FROM "gObL_accounts";
+		DROP TABLE "gObL_accounts";
+		ALTER TABLE "gObL_accounts__gobl_rebuild" RENAME TO "gObL_accounts";
 		DIFF_SQL;
 	}
 

@@ -348,15 +348,15 @@ final class Diff
 				$reason = \sprintf('table "%s" was deleted.', $from_table->getFullName());
 
 				foreach ($from_table->getForeignKeyConstraints() as $fk) {
-					$diff[] = $this->getConstraintDeletedClassInstance($fk, $reason);
+					$diff[] = $this->getConstraintDeletedClassInstance($fk, $reason)->withItsTable();
 				}
 
 				foreach ($from_table->getUniqueKeyConstraints() as $uq) {
-					$diff[] = $this->getConstraintDeletedClassInstance($uq, $reason);
+					$diff[] = $this->getConstraintDeletedClassInstance($uq, $reason)->withItsTable();
 				}
 
 				foreach ($from_table->getIndexes() as $idx) {
-					$diff[] = new IndexDeleted($idx, $reason);
+					$diff[] = new IndexDeleted($idx, $reason)->withItsTable();
 				}
 			} else {
 				$this->diffTable($from_table, $to_table, $diff);
@@ -371,15 +371,15 @@ final class Diff
 				$reason = \sprintf('table "%s" was added.', $to_table->getFullName());
 
 				foreach ($to_table->getForeignKeyConstraints() as $fk) {
-					$diff[] = $this->getConstraintAddedClassInstance($fk, $reason);
+					$diff[] = $this->getConstraintAddedClassInstance($fk, $reason)->withItsTable();
 				}
 
 				foreach ($to_table->getUniqueKeyConstraints() as $uq) {
-					$diff[] = $this->getConstraintAddedClassInstance($uq, $reason);
+					$diff[] = $this->getConstraintAddedClassInstance($uq, $reason)->withItsTable();
 				}
 
 				foreach ($to_table->getIndexes() as $idx) {
-					$diff[] = new IndexAdded($idx, $reason);
+					$diff[] = new IndexAdded($idx, $reason)->withItsTable();
 				}
 			}
 		}
@@ -563,6 +563,21 @@ final class Diff
 	}
 
 	/**
+	 * A foreign key removed from a table that stays, with the table as the diff leaves it.
+	 */
+	private function fkDeleted(
+		ForeignKey $constraint,
+		Table $to_table,
+		string $reason = ''
+	): ForeignKeyConstraintDeleted {
+		$action = new ForeignKeyConstraintDeleted($constraint);
+
+		!empty($reason) && $action->setReason($reason);
+
+		return $action->setTableAfter($to_table);
+	}
+
+	/**
 	 * Computes the diff of foreign-key constraints between two table versions and appends actions to $diff.
 	 *
 	 * Detects added, removed, or structurally changed foreign-key constraints.
@@ -579,7 +594,7 @@ final class Diff
 		foreach ($from as $key => $from_constraint) {
 			$to_constraint = $to[$key] ?? null;
 			if (!$to_constraint) {
-				$diff[] = $this->getConstraintDeletedClassInstance($from_constraint);
+				$diff[] = $this->fkDeleted($from_constraint, $to_table);
 			} else {
 				$touched = '';
 				if (
@@ -636,7 +651,7 @@ final class Diff
 				}
 
 				if ($touched) {
-					$diff[] = $this->getConstraintDeletedClassInstance($from_constraint, $touched);
+					$diff[] = $this->fkDeleted($from_constraint, $to_table, $touched);
 					$diff[] = $this->getConstraintAddedClassInstance($to_constraint, $touched);
 				}
 			}
@@ -747,7 +762,7 @@ final class Diff
 	private function diffSql(RDBMSInterface $db, array $diff_actions): string
 	{
 		$gen = $db->getGenerator();
-		$sql = \implode(\PHP_EOL, \array_map($gen->buildDiffActionQuery(...), $diff_actions));
+		$sql = $gen->buildDiffQuery($diff_actions);
 
 		if (!empty(\trim($sql))) {
 			$sql = $gen->wrapDatabaseDefinitionQuery($sql);

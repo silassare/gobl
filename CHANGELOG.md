@@ -1,12 +1,30 @@
 ### Unreleased (3.0.x-dev)
 
+- **A migration adding or removing a foreign key runs on SQLite**: a diff wrote each key as `ALTER
+  TABLE ... ADD CONSTRAINT` or `DROP CONSTRAINT`, neither of which SQLite has, so a migration adding
+  two related tables, or deleting one, failed there. SQLite's generator now writes a diff whole,
+  through the new `QueryGeneratorInterface::buildDiffQuery()` (what `Diff` uses; the other drivers
+  write each action's query in turn, as before):
+  - a key of a table the diff adds is written inside its `CREATE TABLE`;
+  - the keys, unique keys and indexes of a table the diff deletes go with its `DROP TABLE`;
+  - a table that stays and gains or loses a key is rebuilt once, after the diff's other actions, as
+    the diff leaves it: a new table beside it, its rows copied, the old one dropped, the new one
+    renamed to its name, its unique keys and indexes made again. `PRAGMA foreign_keys = OFF` comes
+    first, as SQLite's own procedure asks, so the drop deletes no other table's rows, and
+    `MigrationRunner` sets the connection's key checks back to what they were once each migration
+    has run, failed or not.
+
+  A diff marks what comes with its table's creation or removal (`DiffAction::isWithItsTable()`), and
+  a removed foreign key carries its table as the diff leaves it
+  (`ForeignKeyConstraintDeleted::getTableAfter()`). `buildDiffActionQuery()` asked for an SQLite key
+  alone throws, naming `buildDiffQuery()`.
+
 - **A migration adding a unique key runs on SQLite**: a diff wrote it as `ALTER TABLE ... ADD
   CONSTRAINT ... UNIQUE`, which SQLite has no form of, so a migration adding a table with a unique
   key failed there at its first statement. SQLite's generator writes it as a unique index named as
   the constraint (`CREATE UNIQUE INDEX`), which SQLite enforces the same way, and its removal as
   `DROP INDEX`. A unique key a full build wrote inside its `CREATE TABLE` has no such index: removing
-  it by a diff fails there, as SQLite drops it only by rebuilding the table. A foreign key added by
-  a diff is still written as `ADD CONSTRAINT`, which SQLite refuses.
+  it by a diff fails there, as SQLite drops it only by rebuilding the table.
 
 - **The TypeScript generator writes the shapes alone where asked**: `CSGeneratorTS::generateShapesOnly()`
   writes `gobl/db/shapes/` (each table's shapes and their index) and no entity, enum or bundle. The

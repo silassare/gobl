@@ -15,6 +15,10 @@ namespace Gobl\DBAL\Drivers\SQLite;
 
 use Gobl\DBAL\Column;
 use Gobl\DBAL\DbConfig;
+use Gobl\DBAL\Constraints\UniqueKey;
+use Gobl\DBAL\Diff\Actions\ForeignKeyConstraintAdded;
+use Gobl\DBAL\Diff\Actions\ForeignKeyConstraintDeleted;
+use Gobl\DBAL\Diff\Actions\IndexDeleted;
 use Gobl\DBAL\Diff\Actions\UniqueKeyConstraintAdded;
 use Gobl\DBAL\Diff\Actions\UniqueKeyConstraintDeleted;
 use Gobl\DBAL\Drivers\SQLQueryGeneratorBase;
@@ -42,6 +46,9 @@ use Override;
  */
 final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 {
+	/** What a table being rebuilt is called beside it, after its own name. */
+	public const string REBUILD_SUFFIX = '__gobl_rebuild';
+
 	private static bool $templates_registered = false;
 
 	/**
@@ -82,44 +89,7 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 		$create_index_parts = [];
 
 		foreach ($tables as $table) {
-			$columns = $table->getColumns();
-			$sql     = [];
-
-			foreach ($columns as $column) {
-				$sql[] = $this->getColumnDefinitionString($column);
-			}
-
-			// Inline PRIMARY KEY (returns '' for single-column auto-increment PKs)
-			if ($table->hasPrimaryKeyConstraint()) {
-				$pk_def = $this->getTablePrimaryKeysDefinitionString($table, false);
-
-				if (!empty($pk_def)) {
-					$sql[] = $pk_def;
-				}
-			}
-
-			// Inline FOREIGN KEY constraints - SQLite supports table-level FOREIGN KEY declarations
-			foreach ($table->getForeignKeyConstraints() as $fk) {
-				$sql[] = $this->getForeignKeySQL($fk, false);
-			}
-
-			// Inline UNIQUE KEY constraints
-			foreach ($table->getUniqueKeyConstraints() as $uc) {
-				$sql[] = $this->getUniqueKeySQL($uc, false);
-			}
-
-			$table_name = $table->getFullName();
-			$table_body = \implode(',' . \PHP_EOL, $sql);
-			$charset    = $table->getCharset() ?? $this->config->getDbCharset();
-			$collate    = $table->getCollate() ?? $this->config->getDbCollate();
-
-			$create_table_parts[] = Gobl::runTemplate($this->createTableQueryTemplate(), [
-				'table_name'  => $table_name,
-				'charset'     => $charset,
-				'collate'     => $collate,
-				'table_body'  => $table_body,
-				'alter_table' => '',
-			]);
+			$create_table_parts[] = $this->createTableWithKeys($table, $table->getFullName(), true);
 
 			// CREATE INDEX statements are supported by SQLite
 			$indexes = $this->getTableIndexesDefinitionString($table);
@@ -141,6 +111,67 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 			'gobl_version' => GOBL_VERSION,
 			'db_sql_query' => $this->wrapDatabaseDefinitionQuery($sql_query),
 		]);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * SQLite adds or removes a foreign key only by rebuilding its table, and has no statement for
+	 * either alone, so a diff's keys are written with what they come with:
+	 *
+	 * - a key of a table the diff adds is written inside its `CREATE TABLE`
+	 *   ({@see self::getTableDefinitionString()});
+	 * - the keys and indexes of a table the diff deletes go with its `DROP TABLE`;
+	 * - a table that stays and gains or loses a key is rebuilt once, after every other action, as
+	 *   the diff leaves it ({@see self::rebuildTableQuery()}).
+	 */
+	#[Override]
+	public function buildDiffQuery(array $actions): string
+	{
+		$rebuilt = [];
+
+		foreach ($actions as $action) {
+			if ($action->isWithItsTable()) {
+				continue;
+			}
+
+			if ($action instanceof ForeignKeyConstraintAdded) {
+				$table = $action->getConstraint()->getHostTable();
+			} elseif ($action instanceof ForeignKeyConstraintDeleted) {
+				$table = $action->getTableAfter() ?? throw new DBALRuntimeException(\sprintf(
+					'The foreign key "%s" is removed from a table that stays, but the diff does not say what'
+					. ' the table becomes: SQLite removes a key only by rebuilding its table.',
+					$action->getConstraint()->getName()
+				));
+			} else {
+				continue;
+			}
+
+			$rebuilt[$table->getFullName()] = $table;
+		}
+
+		$sql = [];
+
+		foreach ($actions as $action) {
+			if ($action instanceof ForeignKeyConstraintAdded || $action instanceof ForeignKeyConstraintDeleted) {
+				continue;
+			}
+
+			if (
+				$action->isWithItsTable()
+				&& ($action instanceof UniqueKeyConstraintDeleted || $action instanceof IndexDeleted)
+			) {
+				continue;
+			}
+
+			$sql[] = $this->buildDiffActionQuery($action);
+		}
+
+		foreach ($rebuilt as $table) {
+			$sql[] = $this->rebuildTableQuery($table);
+		}
+
+		return \implode(\PHP_EOL, $sql);
 	}
 
 	#[Override]
@@ -228,14 +259,37 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 	#[Override]
 	protected function getUniqueKeyConstraintAddedString(UniqueKeyConstraintAdded $action): string
 	{
-		$constraint = $action->getConstraint();
+		return $this->uniqueIndexQuery($action->getConstraint());
+	}
 
-		return \sprintf(
-			'CREATE UNIQUE INDEX %s ON %s (%s);',
-			$this->quoteIdentifier($constraint->getName()),
-			$this->quoteIdentifier($constraint->getHostTable()->getFullName()),
-			$this->quoteCols($constraint->getColumns())
-		);
+	/**
+	 * {@inheritDoc}
+	 *
+	 * A table's `CREATE TABLE` with its foreign keys inside it, the only place SQLite takes them;
+	 * its unique keys come as indexes, from their own actions.
+	 */
+	#[Override]
+	protected function getTableDefinitionString(Table $table, bool $include_fq_or_uq_alter): string
+	{
+		return $this->createTableWithKeys($table, $table->getFullName(), false);
+	}
+
+	/**
+	 * SQLite has no statement adding a foreign key to a table: {@see self::buildDiffQuery()} writes it.
+	 */
+	#[Override]
+	protected function getForeignKeyConstraintAddedString(ForeignKeyConstraintAdded $action): string
+	{
+		throw $this->keyAlone($action->getConstraint()->getName());
+	}
+
+	/**
+	 * SQLite has no statement removing a foreign key from a table: {@see self::buildDiffQuery()} writes it.
+	 */
+	#[Override]
+	protected function getForeignKeyConstraintDeletedString(ForeignKeyConstraintDeleted $action): string
+	{
+		throw $this->keyAlone($action->getConstraint()->getName());
 	}
 
 	/**
@@ -885,5 +939,112 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 		}
 
 		return \version_compare($version, '3.39.0', '>=');
+	}
+	/**
+	 * A table's `CREATE TABLE`, under the given name, with its primary key and foreign keys inside
+	 * it, and its unique keys too where asked.
+	 */
+	private function createTableWithKeys(Table $table, string $name, bool $with_unique_keys): string
+	{
+		$sql = [];
+
+		foreach ($table->getColumns() as $column) {
+			$sql[] = $this->getColumnDefinitionString($column);
+		}
+
+		// Inline PRIMARY KEY (returns '' for single-column auto-increment PKs)
+		if ($table->hasPrimaryKeyConstraint()) {
+			$pk_def = $this->getTablePrimaryKeysDefinitionString($table, false);
+
+			if (!empty($pk_def)) {
+				$sql[] = $pk_def;
+			}
+		}
+
+		foreach ($table->getForeignKeyConstraints() as $fk) {
+			$sql[] = $this->getForeignKeySQL($fk, false);
+		}
+
+		if ($with_unique_keys) {
+			foreach ($table->getUniqueKeyConstraints() as $uc) {
+				$sql[] = $this->getUniqueKeySQL($uc, false);
+			}
+		}
+
+		return Gobl::runTemplate($this->createTableQueryTemplate(), [
+			'table_name'  => $name,
+			'charset'     => $table->getCharset() ?? $this->config->getDbCharset(),
+			'collate'     => $table->getCollate() ?? $this->config->getDbCollate(),
+			'table_body'  => \implode(',' . \PHP_EOL, $sql),
+			'alter_table' => '',
+		]);
+	}
+
+	/**
+	 * A table rebuilt as it is given, its rows kept: SQLite's own procedure for what `ALTER TABLE`
+	 * cannot change. A new table is made beside it, the rows copied, the old one dropped, the new one
+	 * renamed to its name, and its unique keys and indexes made again, which the drop took.
+	 *
+	 * Foreign keys are switched off first, as that procedure asks: dropping a table whose rows
+	 * others reference would otherwise delete theirs (`ON DELETE CASCADE`) or fail. SQLite ignores
+	 * the switch inside a transaction, where a connection that enforces keys keeps doing so.
+	 */
+	private function rebuildTableQuery(Table $table): string
+	{
+		$name    = $table->getFullName();
+		$rebuilt = $name . self::REBUILD_SUFFIX;
+		$columns = $this->quoteCols(\array_values(\array_map(
+			static fn (Column $column): string => $column->getFullName(),
+			$table->getColumns()
+		)));
+
+		$sql = [
+			\sprintf('-- table "%s" rebuilt: SQLite adds or removes a foreign key only so.', $name),
+			'PRAGMA foreign_keys = OFF;',
+			$this->createTableWithKeys($table, $rebuilt, false),
+			\sprintf(
+				'INSERT INTO %1$s (%2$s) SELECT %2$s FROM %3$s;',
+				$this->quoteIdentifier($rebuilt),
+				$columns,
+				$this->quoteIdentifier($name)
+			),
+			\sprintf('DROP TABLE %s;', $this->quoteIdentifier($name)),
+			\sprintf('ALTER TABLE %s RENAME TO %s;', $this->quoteIdentifier($rebuilt), $this->quoteIdentifier($name)),
+		];
+
+		foreach ($table->getUniqueKeyConstraints() as $uc) {
+			$sql[] = $this->uniqueIndexQuery($uc);
+		}
+
+		foreach ($table->getIndexes() as $index) {
+			$sql[] = $this->getIndexSQL($index);
+		}
+
+		return \implode(\PHP_EOL, $sql);
+	}
+
+	/**
+	 * A unique key as SQLite takes it on a table that exists: a unique index named as the key.
+	 */
+	private function uniqueIndexQuery(UniqueKey $uc): string
+	{
+		return \sprintf(
+			'CREATE UNIQUE INDEX %s ON %s (%s);',
+			$this->quoteIdentifier($uc->getName()),
+			$this->quoteIdentifier($uc->getHostTable()->getFullName()),
+			$this->quoteCols($uc->getColumns())
+		);
+	}
+
+	/**
+	 * A foreign key asked for alone, which SQLite cannot write so.
+	 */
+	private function keyAlone(string $name): DBALRuntimeException
+	{
+		return new DBALRuntimeException(\sprintf(
+			'SQLite adds or removes the foreign key "%s" only with the rest of its diff:'
+			. ' build it with buildDiffQuery().',
+			$name
+		));
 	}
 }

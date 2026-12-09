@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Gobl\DBAL;
 
+use Gobl\DBAL\Drivers\SQLite\SQLite;
 use Gobl\DBAL\Exceptions\DBALException;
 use Gobl\DBAL\Interfaces\MigrationInterface;
 use Gobl\DBAL\Interfaces\RDBMSInterface;
@@ -254,7 +255,17 @@ final class MigrationRunner
 
 		// Execute the migration SQL (DDL-safe via executeMulti)
 		if ('' !== \trim($query)) {
-			$this->db->executeMulti($query);
+			$keys_on = $this->sqliteForeignKeysOn();
+
+			try {
+				$this->db->executeMulti($query);
+			} finally {
+				// A table rebuilt on SQLite switches its key checks off, and SQL alone cannot tell
+				// what they were: the connection gets back what it had.
+				if (null !== $keys_on) {
+					$this->db->executeMulti(\sprintf('PRAGMA foreign_keys = %s;', $keys_on ? 'ON' : 'OFF'));
+				}
+			}
 		}
 
 		// Track the state change
@@ -265,6 +276,18 @@ final class MigrationRunner
 		}
 
 		$m->afterRun($mode);
+	}
+
+	/**
+	 * Whether an SQLite connection checks foreign keys; null for any other database.
+	 */
+	private function sqliteForeignKeysOn(): ?bool
+	{
+		if (SQLite::NAME !== $this->db->getType()) {
+			return null;
+		}
+
+		return 1 === (int) $this->db->select('PRAGMA foreign_keys')->fetchColumn();
 	}
 
 	/**

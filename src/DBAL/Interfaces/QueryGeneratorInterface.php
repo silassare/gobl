@@ -48,6 +48,15 @@ interface QueryGeneratorInterface
 	public function buildDiffActionQuery(DiffAction $action): string;
 
 	/**
+	 * Converts a diff's actions, in the order they run, into the rdbms query language: what a
+	 * migration runs. A driver that cannot write an action alone writes it with the others it
+	 * comes with.
+	 *
+	 * @param list<DiffAction> $actions
+	 */
+	public function buildDiffQuery(array $actions): string;
+
+	/**
 	 * Builds database query.
 	 *
 	 * When namespace is not empty,
