@@ -15,6 +15,8 @@ namespace Gobl\DBAL\Drivers\SQLite;
 
 use Gobl\DBAL\Column;
 use Gobl\DBAL\DbConfig;
+use Gobl\DBAL\Diff\Actions\UniqueKeyConstraintAdded;
+use Gobl\DBAL\Diff\Actions\UniqueKeyConstraintDeleted;
 use Gobl\DBAL\Drivers\SQLQueryGeneratorBase;
 use Gobl\DBAL\Exceptions\DBALException;
 use Gobl\DBAL\Exceptions\DBALRuntimeException;
@@ -215,6 +217,38 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 	{
 		return 'lower(' . $left . ') LIKE lower(' . $right . ') ESCAPE '
 			. $this->quoteLiteral(TextMatch::ESCAPE_CHAR);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * SQLite has no `ALTER TABLE ... ADD CONSTRAINT`: a unique key added to a table is a unique
+	 * index, which SQLite enforces as it does a unique constraint, named as the constraint.
+	 */
+	#[Override]
+	protected function getUniqueKeyConstraintAddedString(UniqueKeyConstraintAdded $action): string
+	{
+		$constraint = $action->getConstraint();
+
+		return \sprintf(
+			'CREATE UNIQUE INDEX %s ON %s (%s);',
+			$this->quoteIdentifier($constraint->getName()),
+			$this->quoteIdentifier($constraint->getHostTable()->getFullName()),
+			$this->quoteCols($constraint->getColumns())
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * The index {@see self::getUniqueKeyConstraintAddedString()} made. A unique key written inside
+	 * its table's `CREATE TABLE` ({@see self::buildDatabase()}) has no such index, and SQLite drops it
+	 * only by rebuilding the table: there the statement fails, rather than leave the key in place.
+	 */
+	#[Override]
+	protected function getUniqueKeyConstraintDeletedString(UniqueKeyConstraintDeleted $action): string
+	{
+		return \sprintf('DROP INDEX %s;', $this->quoteIdentifier($action->getConstraint()->getName()));
 	}
 
 	/**

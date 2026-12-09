@@ -458,6 +458,48 @@ final class MigrationRunnerTest extends BaseTestCase
 	}
 
 	/**
+	 * A table added with a unique key: its migration runs on every driver, SQLite's included, which
+	 * has no `ALTER TABLE ... ADD CONSTRAINT`; the key holds; and the migration rolls back.
+	 */
+	#[DataProvider('availableDrivers')]
+	public function testADiffAddingATableWithAUniqueKeyRunsHoldsAndRollsBack(string $driver): void
+	{
+		$db_from = $this->runWithTestDb($driver, static function (): void {});
+		$db_to   = $this->runWithTestDb($driver, static function (NamespaceBuilder $ns): void {
+			$ns->table('servers', static function (TableBuilder $t): void {
+				$t->id();
+				$t->string('name')->min(1)->max(60);
+				$t->unique('name');
+			});
+		});
+
+		$live   = $this->getNewDbInstance($driver);
+		$runner = new MigrationRunner($live);
+		$table  = $db_to->getTableOrFail('servers')->getFullName();
+
+		$runner->add(new Diff($db_from, $db_to)->makeMigrationInstance(1, 'Servers'));
+
+		self::assertSame([1], $runner->migrate());
+
+		$quote  = $live->getGenerator()->quoteIdentifier(...);
+		$name   = $quote($db_to->getTableOrFail('servers')->getColumnOrFail('name')->getFullName());
+		$insert = \sprintf('INSERT INTO %s (%s) VALUES (?)', $quote($table), $name);
+
+		$live->insert($insert, ['box-1']);
+
+		try {
+			$live->insert($insert, ['box-1']);
+		} catch (Throwable) {
+			// Refused, as a unique key refuses it: what is counted below.
+		}
+
+		self::assertSame(1, (int) $live->select(\sprintf('SELECT COUNT(*) FROM %s', $quote($table)))->fetchColumn());
+
+		self::assertSame([1], $runner->rollback());
+		self::assertFalse($this->tableExists($live, $table));
+	}
+
+	/**
 	 * A migration file whose enum class is gone runs, and its default reaches the database.
 	 */
 	#[DataProvider('availableDrivers')]

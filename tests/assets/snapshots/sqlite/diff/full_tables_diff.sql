@@ -6,7 +6,7 @@ ALTER TABLE "gObL_transactions" DROP CONSTRAINT fk_gObL_transactions_gObL_accoun
 -- primary key constraint deleted
 ALTER TABLE "gObL_currencies" DROP CONSTRAINT pk_gObL_currencies;
 -- table "gObL_transactions" was deleted.
-ALTER TABLE "gObL_transactions" DROP CONSTRAINT uc_gObL_transactions_b8af13ea9c8fe890c9979a1fa8dbde22;
+DROP INDEX "uc_gObL_transactions_b8af13ea9c8fe890c9979a1fa8dbde22";
 -- table deleted
 DROP TABLE "gObL_transactions";
 -- column deleted
@@ -63,9 +63,9 @@ CREATE TABLE "gObL_orders" (
 
 
 -- unique key constraint added
-ALTER TABLE "gObL_accounts" ADD CONSTRAINT uc_gObL_accounts_f9913917ef012372103dd1a027b2cd6a UNIQUE ("account_client_id" , "account_currency_code");
+CREATE UNIQUE INDEX "uc_gObL_accounts_f9913917ef012372103dd1a027b2cd6a" ON "gObL_accounts" ("account_client_id" , "account_currency_code");
 -- unique key constraint added
-ALTER TABLE "gObL_currencies" ADD CONSTRAINT uc_gObL_currencies_c13367945d5d4c91047b3b50234aa7ab UNIQUE ("currency_code");
+CREATE UNIQUE INDEX "uc_gObL_currencies_c13367945d5d4c91047b3b50234aa7ab" ON "gObL_currencies" ("currency_code");
 -- constraints column mapping changed.
 ALTER TABLE "gObL_accounts" ADD CONSTRAINT fk_gObL_accounts_gObL_currencies FOREIGN KEY ("account_currency_code") REFERENCES "gObL_currencies" ("currency_code") ON UPDATE NO ACTION ON DELETE NO ACTION;
 
@@ -73,9 +73,9 @@ ALTER TABLE "gObL_accounts" ADD CONSTRAINT fk_gObL_accounts_gObL_currencies FORE
 -- constraints column mapping changed.
 ALTER TABLE "gObL_accounts" DROP CONSTRAINT fk_gObL_accounts_gObL_currencies;
 -- unique key constraint deleted
-ALTER TABLE "gObL_accounts" DROP CONSTRAINT uc_gObL_accounts_f9913917ef012372103dd1a027b2cd6a;
+DROP INDEX "uc_gObL_accounts_f9913917ef012372103dd1a027b2cd6a";
 -- unique key constraint deleted
-ALTER TABLE "gObL_currencies" DROP CONSTRAINT uc_gObL_currencies_c13367945d5d4c91047b3b50234aa7ab;
+DROP INDEX "uc_gObL_currencies_c13367945d5d4c91047b3b50234aa7ab";
 -- table deleted
 DROP TABLE "gObL_orders";
 -- column deleted
@@ -142,7 +142,7 @@ CREATE TABLE "gObL_transactions" (
 -- primary key constraint added
 ALTER TABLE "gObL_currencies" ADD CONSTRAINT pk_gObL_currencies PRIMARY KEY ("ccy_code");
 -- table "gObL_transactions" was added.
-ALTER TABLE "gObL_transactions" ADD CONSTRAINT uc_gObL_transactions_b8af13ea9c8fe890c9979a1fa8dbde22 UNIQUE ("transaction_reference");
+CREATE UNIQUE INDEX "uc_gObL_transactions_b8af13ea9c8fe890c9979a1fa8dbde22" ON "gObL_transactions" ("transaction_reference");
 -- constraints column mapping changed.
 ALTER TABLE "gObL_accounts" ADD CONSTRAINT fk_gObL_accounts_gObL_currencies FOREIGN KEY ("account_currency_code") REFERENCES "gObL_currencies" ("ccy_code") ON UPDATE NO ACTION ON DELETE NO ACTION;
 -- table "gObL_transactions" was added.

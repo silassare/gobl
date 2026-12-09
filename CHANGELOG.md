@@ -1,5 +1,13 @@
 ### Unreleased (3.0.x-dev)
 
+- **A migration adding a unique key runs on SQLite**: a diff wrote it as `ALTER TABLE ... ADD
+  CONSTRAINT ... UNIQUE`, which SQLite has no form of, so a migration adding a table with a unique
+  key failed there at its first statement. SQLite's generator writes it as a unique index named as
+  the constraint (`CREATE UNIQUE INDEX`), which SQLite enforces the same way, and its removal as
+  `DROP INDEX`. A unique key a full build wrote inside its `CREATE TABLE` has no such index: removing
+  it by a diff fails there, as SQLite drops it only by rebuilding the table. A foreign key added by
+  a diff is still written as `ADD CONSTRAINT`, which SQLite refuses.
+
 - **The TypeScript generator writes the shapes alone where asked**: `CSGeneratorTS::generateShapesOnly()`
   writes `gobl/db/shapes/` (each table's shapes and their index) and no entity, enum or bundle. The
   shapes import only `@oweb-io/schema`, so a build reading the tables' structure takes them without
