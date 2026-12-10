@@ -432,13 +432,13 @@ abstract class ClientBase extends \Gobl\ORM\ORMEntity
 	 * @param \Gobl\ORM\Interfaces\ORMOptionsInterface|null $options pagination/filter/ordering options, or null for defaults
 	 * 
 	 * @throws \Gobl\Exceptions\GoblException
-	 * @return \Gobl\Tests\Db\AccountsResults
+	 * @return ?\Gobl\Tests\Db\AccountsResults
 	 */
-	public function getAccounts(?\Gobl\ORM\Interfaces\ORMOptionsInterface $options = NULL): \Gobl\Tests\Db\AccountsResults
+	public function getAccounts(?\Gobl\ORM\Interfaces\ORMOptionsInterface $options = NULL): ?\Gobl\Tests\Db\AccountsResults
 	{
 		return \Gobl\Tests\Db\Account::ctrl()->getAllRelatives(
 			$this,
-			static::table()->getRelation('accounts'),
+			static::table()->getRelationOrFail('accounts'),
 			$options
 		);
 	}
@@ -453,7 +453,7 @@ abstract class ClientBase extends \Gobl\ORM\ORMEntity
 	 */
 	public function addAccountsEntry(\Gobl\Tests\Db\Account $entry, bool $auto_save = true): static
 	{
-		static::table()->getRelation('accounts')->getController()->link($this, $entry, $auto_save);
+		static::table()->getRelationOrFail('accounts')->getController()->link($this, $entry, $auto_save);
 		return $this;
 	}
 }

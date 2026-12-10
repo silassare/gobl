@@ -432,13 +432,13 @@ abstract class AccountBase extends \Gobl\ORM\ORMEntity
 	 * @param \Gobl\ORM\Interfaces\ORMOptionsInterface|null $options pagination/filter/ordering options, or null for defaults
 	 * 
 	 * @throws \Gobl\Exceptions\GoblException
-	 * @return \Gobl\Tests\Db\TransactionsResults
+	 * @return ?\Gobl\Tests\Db\TransactionsResults
 	 */
-	public function getTransactions(?\Gobl\ORM\Interfaces\ORMOptionsInterface $options = NULL): \Gobl\Tests\Db\TransactionsResults
+	public function getTransactions(?\Gobl\ORM\Interfaces\ORMOptionsInterface $options = NULL): ?\Gobl\Tests\Db\TransactionsResults
 	{
 		return \Gobl\Tests\Db\Transaction::ctrl()->getAllRelatives(
 			$this,
-			static::table()->getRelation('transactions'),
+			static::table()->getRelationOrFail('transactions'),
 			$options
 		);
 	}
@@ -453,7 +453,7 @@ abstract class AccountBase extends \Gobl\ORM\ORMEntity
 	 */
 	public function addTransactionsEntry(\Gobl\Tests\Db\Transaction $entry, bool $auto_save = true): static
 	{
-		static::table()->getRelation('transactions')->getController()->link($this, $entry, $auto_save);
+		static::table()->getRelationOrFail('transactions')->getController()->link($this, $entry, $auto_save);
 		return $this;
 	}
 
@@ -467,7 +467,7 @@ abstract class AccountBase extends \Gobl\ORM\ORMEntity
 	{
 		return \Gobl\Tests\Db\Client::ctrl()->getRelative(
 			$this,
-			static::table()->getRelation('client')
+			static::table()->getRelationOrFail('client')
 		);
 	}
 
@@ -481,7 +481,7 @@ abstract class AccountBase extends \Gobl\ORM\ORMEntity
 	 */
 	public function setClient(\Gobl\Tests\Db\Client $client, bool $auto_save = true): static
 	{
-		static::table()->getRelation('client')->getController()->link($client, $this, $auto_save);
+		static::table()->getRelationOrFail('client')->getController()->link($client, $this, $auto_save);
 
 		return $this;
 	}

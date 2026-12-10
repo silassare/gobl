@@ -1,5 +1,12 @@
 ### Unreleased (3.0.x-dev)
 
+- **A generated relation getter or setter reaches its relation through `Table::getRelationOrFail()`**,
+  new beside `getColumnOrFail()` and `getVirtualRelationOrFail()`: it called `getRelation()`, which
+  may answer null, and passed that on, so a project analysing its generated classes failed there,
+  and a relation missing at run time failed on a method call on null rather than saying which. A
+  to-many getter is now declared `?XResults`, as `ORMController::getAllRelatives()` answers null
+  where the host has no value to find its relatives by; it was declared `XResults`.
+
 - **A migration adding or removing a foreign key runs on SQLite**: a diff wrote each key as `ALTER
   TABLE ... ADD CONSTRAINT` or `DROP CONSTRAINT`, neither of which SQLite has, so a migration adding
   two related tables, or deleting one, failed there. SQLite's generator now writes a diff whole,

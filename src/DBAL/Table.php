@@ -1311,6 +1311,32 @@ final class Table implements ArrayCapableInterface, MetaCapableInterface, DiffCa
 	}
 
 	/**
+	 * Gets a relation by name, or throws where the table has none of that name.
+	 *
+	 * What a generated class calls: the relation it was generated from is declared with the
+	 * schema, so a missing one means the classes and the schema they run against differ, and this
+	 * names it rather than failing on a call to a method of null.
+	 *
+	 * @param string $name the relation name
+	 */
+	public function getRelationOrFail(string $name): Relation
+	{
+		$relation = $this->getRelation($name);
+
+		if (null === $relation) {
+			throw new DBALRuntimeException(
+				\sprintf(
+					'The relation "%s" is not defined on the table "%s".',
+					$name,
+					$this->getName()
+				)
+			);
+		}
+
+		return $relation;
+	}
+
+	/**
 	 * Gets relations.
 	 *
 	 * @param bool $include_private if false private relations will not be included. Default is true.

@@ -644,7 +644,7 @@ Proudly With: {$version}{$time}";
 					. '@param {orm_options_interface_fqn}|null $options pagination/filter/ordering options, or null for defaults' . \PHP_EOL
 					. \PHP_EOL
 					. '@throws \\' . GoblException::class . \PHP_EOL
-					. '@return {results_class_fqn}',
+					. '@return ?{results_class_fqn}',
 				$rel_inject
 			);
 
@@ -652,13 +652,14 @@ Proudly With: {$version}{$time}";
 				->setType(new PHPType('null', '\\' . ORMOptionsInterface::class))
 				->setValue(null);
 
-			$m->setReturnType($results_class_fqn);
+			// Null where the host holds no value to find its relatives by.
+			$m->setReturnType(new PHPType('null', $results_class_fqn));
 
 			$m->addChild(
 				Str::interpolate(
 					'return {target_entity_class_fqn}::ctrl()->getAllRelatives(' . \PHP_EOL
 						. '	$this,' . \PHP_EOL
-						. '	static::table()->getRelation(\'{relation_name}\'),' . \PHP_EOL
+						. '	static::table()->getRelationOrFail(\'{relation_name}\'),' . \PHP_EOL
 						. '	$options' . \PHP_EOL
 						. ');',
 					$rel_inject
@@ -677,7 +678,7 @@ Proudly With: {$version}{$time}";
 				Str::interpolate(
 					'return {target_entity_class_fqn}::ctrl()->getRelative(' . \PHP_EOL
 						. '	$this,' . \PHP_EOL
-						. '	static::table()->getRelation(\'{relation_name}\')' . \PHP_EOL
+						. '	static::table()->getRelationOrFail(\'{relation_name}\')' . \PHP_EOL
 						. ');',
 					$rel_inject
 				)
@@ -727,7 +728,7 @@ Proudly With: {$version}{$time}";
 
 			$m->addChild(
 				Str::interpolate(
-					'static::table()->getRelation(\'{relation_name}\')->getController()->link($this, $entry, $auto_save);'
+					'static::table()->getRelationOrFail(\'{relation_name}\')->getController()->link($this, $entry, $auto_save);'
 						. \PHP_EOL
 						. 'return $this;',
 					$rel_inject
@@ -754,7 +755,7 @@ Proudly With: {$version}{$time}";
 
 			$m->addChild(
 				Str::interpolate(
-					'static::table()->getRelation(\'{relation_name}\')->getController()->link(${relation_name}, $this, $auto_save);'
+					'static::table()->getRelationOrFail(\'{relation_name}\')->getController()->link(${relation_name}, $this, $auto_save);'
 						. \PHP_EOL
 						. \PHP_EOL
 						. 'return $this;',

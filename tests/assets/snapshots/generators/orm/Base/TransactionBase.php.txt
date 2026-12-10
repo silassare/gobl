@@ -572,7 +572,7 @@ abstract class TransactionBase extends \Gobl\ORM\ORMEntity
 	{
 		return \Gobl\Tests\Db\Account::ctrl()->getRelative(
 			$this,
-			static::table()->getRelation('account')
+			static::table()->getRelationOrFail('account')
 		);
 	}
 
@@ -586,7 +586,7 @@ abstract class TransactionBase extends \Gobl\ORM\ORMEntity
 	 */
 	public function setAccount(\Gobl\Tests\Db\Account $account, bool $auto_save = true): static
 	{
-		static::table()->getRelation('account')->getController()->link($account, $this, $auto_save);
+		static::table()->getRelationOrFail('account')->getController()->link($account, $this, $auto_save);
 
 		return $this;
 	}
