@@ -1,5 +1,5 @@
 -- >>>>@UP>>>>
--- table "gObL_products" rebuilt: SQLite adds or removes a foreign key only so.
+-- table "gObL_products" rebuilt: SQLite changes a foreign key or a column only so.
 PRAGMA foreign_keys = OFF;
 --
 -- Table structure for table "gObL_products__gobl_rebuild"
@@ -19,7 +19,7 @@ DROP TABLE "gObL_products";
 ALTER TABLE "gObL_products__gobl_rebuild" RENAME TO "gObL_products";
 
 -- >>>>@DOWN>>>>
--- table "gObL_products" rebuilt: SQLite adds or removes a foreign key only so.
+-- table "gObL_products" rebuilt: SQLite changes a foreign key or a column only so.
 PRAGMA foreign_keys = OFF;
 --
 -- Table structure for table "gObL_products__gobl_rebuild"

@@ -593,6 +593,92 @@ final class MigrationRunnerTest extends BaseTestCase
 	}
 
 	/**
+	 * A column of a table that holds rows made nullable, and another given a default: SQLite has no
+	 * `ALTER COLUMN`, so its table is rebuilt, its rows and its unique key kept; the column then
+	 * takes null and the other its default; rolled back, null is refused again.
+	 */
+	#[DataProvider('availableDrivers')]
+	public function testAColumnChangedOnATableWithRowsKeepsThemAndRollsBack(string $driver): void
+	{
+		$notes = static fn (bool $changed): callable => static function (NamespaceBuilder $ns) use ($changed): void {
+			$ns->table('notes', static function (TableBuilder $t) use ($changed): void {
+				$t->id();
+				$t->string('title')->min(1)->max(60);
+				$body  = $t->string('body')->max(200);
+				$state = $t->string('state')->min(1)->max(20);
+
+				if ($changed) {
+					$body->nullable();
+					$state->default('draft');
+				}
+
+				$t->unique('title');
+			});
+		};
+
+		$db_from = $this->runWithTestDb($driver, $notes(false));
+		$db_to   = $this->runWithTestDb($driver, $notes(true));
+		$db_none = $this->runWithTestDb($driver, static function (): void {});
+
+		$live   = $this->getNewDbInstance($driver);
+		$runner = new MigrationRunner($live);
+
+		$runner->add(
+			new Diff($db_none, $db_from)->makeMigrationInstance(1, 'Notes'),
+			new Diff($db_from, $db_to)->makeMigrationInstance(2, 'A note without a body'),
+		);
+
+		self::assertSame([1], $runner->migrate(1));
+
+		$table  = $live->getGenerator()->quoteIdentifier($db_to->getTableOrFail('notes')->getFullName());
+		$title  = $this->quotedColumn($live, $db_to, 'notes', 'title');
+		$body   = $this->quotedColumn($live, $db_to, 'notes', 'body');
+		$state  = $this->quotedColumn($live, $db_to, 'notes', 'state');
+		$count  = static fn (): int => (int) $live->select(\sprintf('SELECT COUNT(*) FROM %s', $table))->fetchColumn();
+		$no_body = \sprintf('INSERT INTO %s (%s, %s, %s) VALUES (?, NULL, ?)', $table, $title, $body, $state);
+
+		$live->insert(\sprintf('INSERT INTO %s (%s, %s, %s) VALUES (?, ?, ?)', $table, $title, $body, $state), ['First', 'Kept', 'done']);
+
+		self::assertSame([2], $runner->migrate());
+		self::assertSame(1, $count(), 'the rows are kept');
+		self::assertSame(
+			['Kept', 'done'],
+			\array_values($live->select(\sprintf('SELECT %s, %s FROM %s', $body, $state, $table))->fetch(\PDO::FETCH_NUM))
+		);
+
+		// Null is taken now, and a note that says no state gets the default.
+		$live->insert(\sprintf('INSERT INTO %s (%s, %s) VALUES (?, NULL)', $table, $title, $body), ['Second']);
+
+		self::assertSame(2, $count());
+		self::assertSame('draft', $live->select(\sprintf("SELECT %s FROM %s WHERE %s = 'Second'", $state, $table, $title))->fetchColumn());
+
+		// The unique key on the title came through the rebuild.
+		try {
+			$live->insert($no_body, ['Second', 'done']);
+		} catch (Throwable) {
+			// Refused, as the unique key refuses it: what is counted below.
+		}
+
+		self::assertSame(2, $count(), 'the unique key on the title holds');
+
+		// Rolled back: the note without a body goes first, since the column refuses null again.
+		$live->execute(\sprintf("DELETE FROM %s WHERE %s = 'Second'", $table, $title));
+
+		self::assertSame([2], $runner->rollback());
+		self::assertSame(1, $count(), 'the rows are kept as the change goes');
+
+		$refused = false;
+
+		try {
+			$live->insert($no_body, ['Third', 'done']);
+		} catch (Throwable) {
+			$refused = true;
+		}
+
+		self::assertTrue($refused, 'null is refused again');
+	}
+
+	/**
 	 * A migration file whose enum class is gone runs, and its default reaches the database.
 	 */
 	#[DataProvider('availableDrivers')]

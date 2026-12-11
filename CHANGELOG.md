@@ -1,5 +1,12 @@
 ### Unreleased (3.0.x-dev)
 
+- **A migration changing a column runs on SQLite**: a diff wrote a column whose type, nullability
+  or default changed as `ALTER TABLE ... ALTER COLUMN`, which SQLite has no form of, so a migration
+  making a column nullable, or giving it a default, failed there. On SQLite such a table is now
+  rebuilt once, after the diff's other actions, as the diff leaves it, as a table that gains or
+  loses a foreign key already is: its rows, unique keys and indexes kept. The rebuild's comment in
+  the migration says it is for a key or a column.
+
 - **A generated relation getter or setter reaches its relation through `Table::getRelationOrFail()`**,
   new beside `getColumnOrFail()` and `getVirtualRelationOrFail()`: it called `getRelation()`, which
   may answer null, and passed that on, so a project analysing its generated classes failed there,

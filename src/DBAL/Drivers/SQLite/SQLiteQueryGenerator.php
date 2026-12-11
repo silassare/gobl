@@ -16,6 +16,7 @@ namespace Gobl\DBAL\Drivers\SQLite;
 use Gobl\DBAL\Column;
 use Gobl\DBAL\DbConfig;
 use Gobl\DBAL\Constraints\UniqueKey;
+use Gobl\DBAL\Diff\Actions\ColumnTypeChanged;
 use Gobl\DBAL\Diff\Actions\ForeignKeyConstraintAdded;
 use Gobl\DBAL\Diff\Actions\ForeignKeyConstraintDeleted;
 use Gobl\DBAL\Diff\Actions\IndexDeleted;
@@ -116,14 +117,15 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 	/**
 	 * {@inheritDoc}
 	 *
-	 * SQLite adds or removes a foreign key only by rebuilding its table, and has no statement for
-	 * either alone, so a diff's keys are written with what they come with:
+	 * SQLite adds or removes a foreign key, and changes a column's type, nullability or default,
+	 * only by rebuilding its table: it has no `ALTER COLUMN`, and no statement for a key alone. So a
+	 * diff's keys are written with what they come with, and its changed columns with their table:
 	 *
 	 * - a key of a table the diff adds is written inside its `CREATE TABLE`
 	 *   ({@see self::getTableDefinitionString()});
 	 * - the keys and indexes of a table the diff deletes go with its `DROP TABLE`;
-	 * - a table that stays and gains or loses a key is rebuilt once, after every other action, as
-	 *   the diff leaves it ({@see self::rebuildTableQuery()}).
+	 * - a table that stays and gains or loses a key, or one of whose columns changes, is rebuilt
+	 *   once, after every other action, as the diff leaves it ({@see self::rebuildTableQuery()}).
 	 */
 	#[Override]
 	public function buildDiffQuery(array $actions): string
@@ -143,6 +145,9 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 					. ' the table becomes: SQLite removes a key only by rebuilding its table.',
 					$action->getConstraint()->getName()
 				));
+			} elseif ($action instanceof ColumnTypeChanged) {
+				// The table as the diff leaves it: the action carries the side the change goes to.
+				$table = $action->getTable();
 			} else {
 				continue;
 			}
@@ -153,7 +158,11 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 		$sql = [];
 
 		foreach ($actions as $action) {
-			if ($action instanceof ForeignKeyConstraintAdded || $action instanceof ForeignKeyConstraintDeleted) {
+			if (
+				$action instanceof ForeignKeyConstraintAdded
+				|| $action instanceof ForeignKeyConstraintDeleted
+				|| $action instanceof ColumnTypeChanged
+			) {
 				continue;
 			}
 
@@ -982,7 +991,7 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 
 	/**
 	 * A table rebuilt as it is given, its rows kept: SQLite's own procedure for what `ALTER TABLE`
-	 * cannot change. A new table is made beside it, the rows copied, the old one dropped, the new one
+	 * cannot change, a foreign key or a column's definition. A new table is made beside it, the rows copied, the old one dropped, the new one
 	 * renamed to its name, and its unique keys and indexes made again, which the drop took.
 	 *
 	 * Foreign keys are switched off first, as that procedure asks: dropping a table whose rows
@@ -999,7 +1008,7 @@ final class SQLiteQueryGenerator extends SQLQueryGeneratorBase
 		)));
 
 		$sql = [
-			\sprintf('-- table "%s" rebuilt: SQLite adds or removes a foreign key only so.', $name),
+			\sprintf('-- table "%s" rebuilt: SQLite changes a foreign key or a column only so.', $name),
 			'PRAGMA foreign_keys = OFF;',
 			$this->createTableWithKeys($table, $rebuilt, false),
 			\sprintf(

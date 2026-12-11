@@ -182,7 +182,7 @@ final class DiffSnapshotTest extends BaseTestCase
 	 *
 	 * PostgreSQL must emit a USING to_jsonb(col::text) clause because it cannot
 	 * implicitly cast TEXT/VARCHAR to JSONB. MySQL uses its native JSON type.
-	 * SQLite does not distinguish column types, so it produces no changes.
+	 * SQLite has no ALTER COLUMN, so it rebuilds the table with the column as text.
 	 */
 	#[DataProviderExternal(BaseTestCase::class, 'allDrivers')]
 	public function testColumnTypeChangedStringToNativeJson(string $driver): void
