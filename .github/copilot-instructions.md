@@ -332,11 +332,13 @@ everywhere (the `Makefile`'s own comments say what each one skips):
 - `make test-unit FILE=... FILTER=...` -- **a feature is done**: the tests that cover it. It touches
   no database and does not empty `tests/tmp/`, so a change to a generator or to the sample schema
   needs `make test`, which rebuilds those classes from nothing.
-- `make test` -- **end of a cycle, and before anything is handed over**: both suites, from an empty
+- `make test` -- **in a batch, at a milestone the owner names, and before a release or a deploy**:
+  both suites, from an empty
   `tests/tmp/`. Start it in the background and carry on working.
 
 The tiers are about re-running, never about writing: a feature's test is written with the feature.
-A failure in a narrowed run is repeated with the full target before it is believed or reported.
+A failure in a narrowed run is fixed once from what it said; the full target confirms it in the next
+batch, never in a rerun loop.
 
 ## Documentation Guidelines
 
